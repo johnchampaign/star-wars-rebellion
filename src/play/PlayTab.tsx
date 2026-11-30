@@ -114,6 +114,10 @@ const LS_HISTORY = 'rebellion-games-history';
 // Per-game id minted at new-game time (log-format v2) — the join key that
 // links this game's play log, its problem reports, and its save.
 const LS_GAME_ID = 'rebellion-game-id';
+// Set once the player closes the auto-opened "Load VASSAL Art" prompt without
+// loading art: playing artless is a fine choice, and re-opening the prompt on
+// every page load was a nag (#860). The toolbar "art" button still opens it.
+const LS_ART_PROMPT_DISMISSED = 'rebellion-art-prompt-dismissed';
 // encodedAt ids of completed games already uploaded, so we don't re-send them
 // (player report #125 — uploads kept re-submitting old, already-stored logs).
 const LS_UPLOADED = 'rebellion-uploaded-logs';
@@ -582,7 +586,11 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   const [objectiveNoticeQueue, setObjectiveNoticeQueue] = useState<
     { objectiveId: string; reputation: number; turn: number }[]
   >([]);
-  const seenObjectiveLogIdxRef = useRef<number>(0);
+  // Online, PlayTab mounts straight onto the server's view of a game already
+  // in progress — there is no resumeSaved() to fast-forward this cursor, so
+  // starting at 0 re-announced every project draw / objective draw / rescue
+  // since turn 1 on every page load (#860). Start at the current end of log.
+  const seenObjectiveLogIdxRef = useRef<number>(online?.view?.turnLog?.length ?? 0);
   // "What the AI just did" banner. The AI takes its turns without player
   // input (moves, leader placements, combats), and players reported losing
   // track of what happened (MightyFaben). We scan the turnLog for the AI's
@@ -687,8 +695,11 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
       if (!meta) {
         // No .vmod ever loaded on this device → auto-open the loader modal
         // so first-time visitors are directed to the VASSAL download
-        // instead of silently playing without art.
-        setShowLoadArt(true);
+        // instead of silently playing without art — unless they already
+        // closed it once on this device (#860).
+        let dismissed = false;
+        try { dismissed = localStorage.getItem(LS_ART_PROMPT_DISMISSED) === '1'; } catch { /* private mode */ }
+        if (!dismissed) setShowLoadArt(true);
         return;
       }
       await preloadAllBlobUrls();
@@ -2354,7 +2365,11 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         <LoadArtModal
           G={G}
           currentMeta={artLoaded.meta}
-          onClose={() => { setShowLoadArt(false); checkStaleModule(); }}
+          onClose={() => {
+            setShowLoadArt(false); checkStaleModule();
+            // Closed without loading: don't auto-open it on the next visit (#860).
+            if (!artLoaded.loaded) { try { localStorage.setItem(LS_ART_PROMPT_DISMISSED, '1'); } catch { /* ignore */ } }
+          }}
           onLoaded={() => { refresh(); checkStaleModule(); }}
         />
       )}
@@ -13228,6 +13243,12 @@ function LoadArtModal({ G, currentMeta, onClose, onLoaded }: {
         </div>
 
         <div style={bodyScroll}>
+          {!currentMeta && (
+            <div style={{ fontSize: 12, color: '#9a937f', marginBottom: 10 }}>
+              Happy without the art? Just close this — it won't pop up on its own again on this
+              device. The "art" button in the toolbar brings it back any time.
+            </div>
+          )}
           {/* Board-image identity — confirms exactly which board art is live.
            *  v1.2e (correct): "Map-Redux.png · 3180×1590 · 5.54 MB · sha256
            *  4d3d404754d6a548". v1.02d (old): "Map.png · ... · 10.81 MB ·
