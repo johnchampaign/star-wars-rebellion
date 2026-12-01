@@ -23,12 +23,22 @@ import { stampLogFrom } from '../engine/log';
 
 type Result = { ok: boolean; reason?: string };
 
-/** Deep, mutation-safe copy. The engine functions mutate G in place and return
+/** Mutation-safe copy. The engine functions mutate G in place and return
  *  {ok, reason}; the framework expects applyAction to be pure, so we always run
- *  the engine against a fresh clone. GameState is fully JSON-serializable (it
- *  round-trips through the engine codec), so structuredClone is safe. */
+ *  the engine against a fresh copy. Two parts are shared instead of deep-copied:
+ *  - the catalog: static reference data that decode() attaches by reference
+ *    anyway (every decoded state already shares the server's one catalog);
+ *  - the log's existing entries: the log is append-only. The engine pushes new
+ *    entries and stampLogFrom only touches entries past the old length, so a
+ *    fresh array holding the same old entries keeps `state` unchanged.
+ *  Deep-copying both was ~5 ms of a move in a long game (110 KB catalog plus
+ *  ~1,500 log entries) against a 10 ms per-request CPU limit; this is ~0.2 ms. */
 function clone(state: GameState): GameState {
-  return structuredClone(state);
+  const { catalog, turnLog, ...rest } = state;
+  const G = structuredClone(rest) as GameState;
+  G.catalog = catalog;
+  G.turnLog = Array.isArray(turnLog) ? turnLog.slice() : turnLog;
+  return G;
 }
 
 /** Dispatch one action onto a (already-cloned) mutable state `G`, calling the
