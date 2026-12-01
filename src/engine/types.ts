@@ -1288,6 +1288,9 @@ export type ChoiceRequest =
       hand: string[];            // attacker's tactic-card IDs of this theater
       attackerUnits: number;
       systemId: SystemId;
+      /** Set when It's a Trap bars this side from space tactics this round
+       *  (hand is then empty); lets the UI say why (#863). */
+      tacticsLocked?: 'its-a-trap';
     }
   | {
       // Defender's window after attacker tactics resolved: choose how many
@@ -1300,6 +1303,7 @@ export type ChoiceRequest =
       incomingHits: number;     // base hits (post-reroll) + bonus damage
       hand: string[];            // defender's tactic-card IDs of this theater
       systemId: SystemId;
+      tacticsLocked?: 'its-a-trap';
     }
   | {
       // Build-phase choice. Refresh pauses after enumerating which icons
@@ -1412,6 +1416,7 @@ export type ChoiceRequest =
       // Tactic-card IDs in the side's hand whose text references "Special"
       // (the engine treats these as the spend-to-play candidates).
       specialCards: string[];
+      tacticsLocked?: 'its-a-trap';
     }
   | {
       // Each side may play one or more action cards with timing

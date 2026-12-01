@@ -1408,7 +1408,9 @@ function AttackerTacticsPanel({ G, choice, onPersist }: {
         )}
         {!cf && !noEscape && damageBoosts.length === 0 && (
           <span style={{ color: '#666', fontStyle: 'italic', fontSize: 12 }}>
-            No playable tactic cards in hand.
+            {choice.tacticsLocked === 'its-a-trap'
+              ? 'It’s a Trap: you cannot play space tactic cards this round.'
+              : 'No playable tactic cards in hand.'}
           </span>
         )}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
@@ -1532,7 +1534,9 @@ function DefenderTacticsPanel({ G, choice, onPersist }: {
         )}
         {!free && !paid && !defNoEscape && (
           <span style={{ color: '#666', fontStyle: 'italic', fontSize: 12 }}>
-            No defensive cards in hand.
+            {choice.tacticsLocked === 'its-a-trap'
+              ? 'It’s a Trap: you cannot play space tactic cards this round.'
+              : 'No defensive cards in hand.'}
           </span>
         )}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
@@ -2006,8 +2010,9 @@ function SpecialDieSpendPanel({ G, choice, onPersist }: {
             </>
           ) : (
             <div style={{ fontSize: 11, color: '#888', fontStyle: 'italic' }}>
-              You have no ◈-requiring tactic cards in hand right now, so your only
-              use for these ◈ is drawing tactic cards (or just continue).
+              {choice.tacticsLocked === 'its-a-trap'
+                ? 'It’s a Trap: you cannot play space tactic cards this round, so your only use for these ◈ is drawing tactic cards (or just continue).'
+                : 'You have no ◈-requiring tactic cards in hand right now, so your only use for these ◈ is drawing tactic cards (or just continue).'}
             </div>
           )}
         </div>

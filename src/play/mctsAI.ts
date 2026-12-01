@@ -629,6 +629,25 @@ export function searchMctsCommand(G: GameState, side: Side, cfg?: Partial<MctsCo
     // arm's k-th rollout plays the same sampled base, so arm means differ by
     // action quality, not by which worlds the global pull order dealt them.
     determinize(c, worlds[arm.n % worlds.length], pidBySystem);
+    // SWR_MCTS_RESEED (#861, default OFF pending a screen). The clone carries
+    // the real game's dice state, so every pull of an arm in the SAME world
+    // replays byte-identical dice — and the heuristic rollout is deterministic
+    // given the dice. The Empire pre-reveal gets variety from its sampled base
+    // worlds; the Rebel (worlds = reality, one world) and the Empire post-reveal
+    // get NONE: n pulls of an arm are one rollout repeated n times. On #861's
+    // board every sabotage / infiltration reveal "lost 9 of 9" and pass won by
+    // 0.179 with a measured SE of exactly 0, so the noise floor above (z x SE)
+    // saw certainty where there was a single sample, and the Rebel forfeited
+    // three assigned missions on turn 1. With the dice varied the same arms
+    // lose 2-5 of 6-11 and the search reveals instead.
+    //
+    // =1 derives the clone's dice from the arm's own pull index, so the k-th
+    // rollout of every arm still shares its dice (common random numbers hold)
+    // while successive pulls differ. It touches EVERY single-world decision,
+    // so it stays off until a tournament screen says which way it moves wins.
+    if (envInt('SWR_MCTS_RESEED', 0) === 1) {
+      c.rng = { state: (Math.imul((G.rng.state ^ 0x9e3779b9) >>> 0, 2654435761) + Math.imul(arm.n + 1, 0x85ebca6b)) >>> 0 };
+    }
     let ok = false;
     searching = true;
     try {

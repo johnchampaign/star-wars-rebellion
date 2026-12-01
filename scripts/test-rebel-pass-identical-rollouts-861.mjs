@@ -1,0 +1,76 @@
+// #861 — "Rebel AI passes early in round 1 after playing just one mission
+// leaving three leaders unused on facedown missions." Replayed from the
+// reporter's own board (scripts/fixtures/rebel-pass-identical-rollouts-861.json).
+//
+// Cause: the search clone inherits the live game's dice state, and the Rebel
+// searches a single world (it knows its own base), so every pull of an arm is
+// the SAME rollout. Each reveal arm "lost" every time, pass won by 0.179, and
+// the measured standard error was exactly 0 — one sample dressed up as nine.
+//
+// SWR_MCTS_RESEED=1 varies the dice by the arm's pull index. It is default OFF
+// pending a tournament screen; this test pins (a) the legacy behaviour as the
+// control, so the fixture is known to exercise the fault, and (b) that the
+// lever removes it.
+//
+// Run: node scripts/test-rebel-pass-identical-rollouts-861.mjs
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// Browser-equivalent search config; must be set before the modules load.
+Object.assign(process.env, { SWR_MCTS: '1', SWR_MCTS_REBEL: '1', SWR_RANKER: '1' });
+const { register } = await import('tsx/esm/api'); register();
+const codec = await import('../src/engine/codec.ts');
+const setup = await import('../src/engine/setup.ts');
+const AI = await import('../src/play/randomAI.ts');
+const mcts = await import('../src/play/mctsAI.ts');
+const j = (p) => JSON.parse(readFileSync(join(ROOT, 'assets', p), 'utf8'));
+const data = { systems: j('systems.json'), adjacency: j('adjacency.json'), leaders: j('leaders.json'), actions: j('actions.json'), missions: j('missions.json'), objectives: j('objectives.json'), tactics: j('tactics.json'), probes: j('probes.json') };
+let pass = 0, fail = 0;
+const check = (n, ok, e = '') => { console.log(`  ${ok ? '✓' : '✗'} ${n}${ok ? '' : ' — ' + e}`); ok ? pass++ : fail++; };
+
+const raw = readFileSync(join(ROOT, 'scripts/fixtures/rebel-pass-identical-rollouts-861.json'), 'utf8');
+const catalog = setup.buildCatalog(data);
+const board = () => {
+  // Captured just AFTER the pass — rewind the one bit it changed.
+  const g = codec.decode(raw, catalog);
+  g.passedThisCommand = (g.passedThisCommand ?? []).filter((x) => x !== 'Rebel');
+  g.currentPlayer = 'Rebel';
+  return g;
+};
+const search = (seed) => {
+  const g = board();
+  AI.seedAI(seed); mcts.seedMCTS(seed);
+  return mcts.searchMctsCommand(g, 'Rebel')?.trace ?? null;
+};
+
+console.log('\n[ the board ]');
+{
+  const g = board();
+  check('Rebel pool is empty', g.rebel.leaderPool.length === 0);
+  check('three missions still face down', g.rebel.leadersOnMissions.length === 3);
+}
+
+console.log('\n[ control: lever off — identical rollouts, pass wins with SE 0 ]');
+{
+  delete process.env.SWR_MCTS_RESEED;
+  const t = search(1);
+  check('search ran', !!t);
+  check('chose pass (the reported fault)', t?.chose.kind === 'pass', JSON.stringify(t?.chose));
+  check('measured SE is exactly 0', t?.search.passGuard?.se === 0, JSON.stringify(t?.search.passGuard));
+}
+
+console.log('\n[ SWR_MCTS_RESEED=1 — the Rebel plays a committed mission ]');
+{
+  process.env.SWR_MCTS_RESEED = '1';
+  let passes = 0;
+  for (const seed of [1, 2, 3]) {
+    const t = search(seed);
+    if (!t || t.chose.kind === 'pass') passes++;
+  }
+  check('no forfeit on any of 3 seeds', passes === 0, `passed on ${passes}/3`);
+  delete process.env.SWR_MCTS_RESEED;
+}
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

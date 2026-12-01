@@ -1139,6 +1139,16 @@ export function beginAttack(G: GameState, c: CombatState, side: Side, theater: T
   advanceAttackToTactics(G, c);
 }
 
+/** It's a Trap (#863): "During the first round of combat, your opponent cannot
+ *  play space tactic cards." True when `side` is the locked side, in the space
+ *  theatre, in round 1. Cinematic combat enforces the same flag through
+ *  isCinematicLocked; this is the base-deck twin, which used to be missing, so
+ *  the lock was logged but the locked side could still play Critical Hit etc.
+ *  DRAWING a card with a special is not playing one and stays allowed. */
+export function spaceTacticsLocked(c: CombatState, side: Side, theater: Theater): boolean {
+  return theater === 'space' && c.round === 1 && c.flags?.noSpaceTacticsRound1Side === side;
+}
+
 /** Walk the pre-AttackerTactics pause points (Yoda reroll, Special-die
  *  spend). Queues whichever applies first. If none apply, falls through to
  *  queueing CombatAttackerTactics. Called from beginAttack and from each
@@ -1321,7 +1331,9 @@ function advanceAttackToTactics(G: GameState, c: CombatState): void {
   const specials = pa.dice.filter((d) => d.face === 'special').length;
   if (specials > 0 && !pa.specialsResolved && !c.cinematic) {
     const hand = pa.side === c.attackerSide ? c.attackerHand : c.defenderHand;
+    const trapped = spaceTacticsLocked(c, pa.side, pa.theater);
     const specialCards = hand.filter((cid) => {
+      if (trapped) return false; // It's a Trap: may still draw, cannot play
       const card = G.catalog.tactics[cid];
       if (!card) return false;
       if (card.theater !== pa.theater) return false;
@@ -1336,6 +1348,7 @@ function advanceAttackToTactics(G: GameState, c: CombatState): void {
       kind: 'SpecialDieSpend',
       side: pa.side, theater: pa.theater, systemId: c.systemId,
       specialCount: specials, specialCards,
+      ...(trapped ? { tacticsLocked: 'its-a-trap' as const } : {}),
     };
     log(G, { kind: 'choice-request', side: pa.side, payload: {
       kind: 'SpecialDieSpend', count: specials, playable: specialCards.length,
@@ -1345,7 +1358,8 @@ function advanceAttackToTactics(G: GameState, c: CombatState): void {
 
   // 3) Default — queue CombatAttackerTactics.
   pa.phase = 'awaitingAttackerTactics';
-  const hand = (pa.side === c.attackerSide ? c.attackerHand : c.defenderHand)
+  const atkTrapped = spaceTacticsLocked(c, pa.side, pa.theater);
+  const hand = atkTrapped ? [] : (pa.side === c.attackerSide ? c.attackerHand : c.defenderHand)
     .filter((cid) => G.catalog.tactics[cid]?.theater === pa.theater);
   G.pendingChoice = {
     kind: 'CombatAttackerTactics',
@@ -1353,6 +1367,7 @@ function advanceAttackToTactics(G: GameState, c: CombatState): void {
     hand,
     attackerUnits: pa.attackerUnits,
     systemId: c.systemId,
+    ...(atkTrapped ? { tacticsLocked: 'its-a-trap' as const } : {}),
   };
   log(G, { kind: 'choice-request', side: pa.side, payload: {
     kind: 'CombatAttackerTactics', theater: pa.theater,
@@ -1687,6 +1702,10 @@ export function resolveCombatAttackerTactics(
   if (!pa || pa.phase !== 'awaitingAttackerTactics') return { ok: false, reason: 'no-pending-attack' };
   if (!G.pendingChoice || G.pendingChoice.kind !== 'CombatAttackerTactics') return { ok: false, reason: 'no-attacker-choice' };
 
+  // It's a Trap (#863): the locked side plays no space tactic cards in round 1,
+  // whatever the caller sent.
+  if (spaceTacticsLocked(c, pa.side, pa.theater)) plays = {};
+
   const hand = pa.side === c.attackerSide ? c.attackerHand : c.defenderHand;
 
   // Concentrate Fire: reroll up to 2 blanks.
@@ -1803,7 +1822,8 @@ export function resolveCombatAttackerTactics(
 
   // Queue defender-tactics window.
   pa.phase = 'awaitingDefenderTactics';
-  const defHand = (defenderSide === c.attackerSide ? c.attackerHand : c.defenderHand)
+  const defTrapped = spaceTacticsLocked(c, defenderSide, pa.theater);
+  const defHand = defTrapped ? [] : (defenderSide === c.attackerSide ? c.attackerHand : c.defenderHand)
     .filter((cid) => G.catalog.tactics[cid]?.theater === pa.theater);
   G.pendingChoice = {
     kind: 'CombatDefenderTactics',
@@ -1812,6 +1832,7 @@ export function resolveCombatAttackerTactics(
     incomingHits,
     hand: defHand,
     systemId: c.systemId,
+    ...(defTrapped ? { tacticsLocked: 'its-a-trap' as const } : {}),
   };
   log(G, { kind: 'choice-request', side: defenderSide, payload: {
     kind: 'CombatDefenderTactics', theater: pa.theater, incomingHits, hand: defHand.length,
@@ -1832,6 +1853,8 @@ export function resolveCombatDefenderTactics(
 
   const defenderSide = other(pa.side);
   const defHand = defenderSide === c.attackerSide ? c.attackerHand : c.defenderHand;
+  // It's a Trap (#863): the locked side plays no space tactic cards in round 1.
+  if (spaceTacticsLocked(c, defenderSide, pa.theater)) plays = { blockCardIds: [], sacrificeCardIds: [] };
 
   // No Escape (free space tactic): the defender plays it so the attacking
   // fleet cannot retreat this round. opp here is the attacker (pa.side).
