@@ -147,6 +147,10 @@ if (found) {
   const assignments = c.hits.map((_, i) => (i === convertibleIdx[0] ? (target ?? null) : null));
   const before = ss.units.find((u) => u.instanceId === target)?.damage ?? 0;
   const r = combat.resolveCombatAssignDamage(G, assignments);
+  // RR p.5: the defender's block window opens AFTER assignment (#864).
+  if (G.pendingChoice?.kind === 'CombatDefenderTactics') {
+    combat.resolveCombatDefenderTactics(G, { blockCardIds: [], sacrificeCardIds: [] });
+  }
   check('assigning a convertible black hit to a Star Destroyer is accepted', r.ok, r.reason);
   const after = G.map.systems.felucia.units.find((u) => u.instanceId === target);
   check('the Star Destroyer actually took the damage',

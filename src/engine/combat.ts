@@ -1794,34 +1794,59 @@ export function resolveCombatAttackerTactics(
     },
   });
 
-  // Compute incoming hits for the defender's window.
-  const hitsRolled = pa.dice.filter((d) => d.face === 'hit' || d.face === 'direct-hit').length;
-  const incomingHits = hitsRolled + pa.bonusDamage;
-
-  // Check if any defender units survive in the staged sense.
+  // RR p.5 / Learn to Play p.14: step 3 "Assign Damage" comes BEFORE step 4
+  // "Block Damage" — the opponent "can play tactic cards to block (remove)
+  // damage assigned to his units". So the attacker assigns every hit first,
+  // and only then does the defender see where it landed and decide whether to
+  // block, and which assigned damage to remove (#864). We used to ask the
+  // defender for blocks before the assignment, which made them commit cards
+  // blind and told the attacker how many blocks were coming.
   const defenderSide = other(pa.side);
-  const stagedSet = new Set(c.theaterStaged ?? []);
-  const liveTargets = unitsOf(G, defenderSide, c.systemId, pa.theater)
-    .filter((u) => !stagedSet.has(u.instanceId));
   // Unstoppable Assault: defender forfeits the block window this attack.
-  const blocked = c.flags?.cannotBlockUntilStepEnd?.[defenderSide] ?? false;
-  // CINEMATIC combat has no response window (#787): the base tactic deck is
-  // off, so the defender's hand is always empty and the window was a pure
-  // hand-off — one extra wait per attack, painful in async online play.
-  if (incomingHits === 0 || liveTargets.length === 0 || blocked || c.cinematic) {
-    // Skip defender-tactics window; finalise this attack with zero blocks.
-    if (blocked) {
-      log(G, { kind: 'combat-tactic-effect', side: pa.side, payload: { effect: 'unstoppable-assault-prevents-block' } });
-    }
-    G.pendingChoice = undefined;
-    finalizeAttack(G, c, /*blocks*/0);
-    if (G.pendingChoice) return { ok: true }; // damage-assignment may have queued
-    runCombat(G);
-    return { ok: true };
+  if (c.flags?.cannotBlockUntilStepEnd?.[defenderSide]) {
+    log(G, { kind: 'combat-tactic-effect', side: pa.side, payload: { effect: 'unstoppable-assault-prevents-block' } });
   }
+  G.pendingChoice = undefined;
+  finalizeAttack(G, c, /*blocks*/0, /*blockAfter*/true);
+  if (G.pendingChoice) return { ok: true }; // assignment or block window queued
+  runCombat(G);
+  return { ok: true };
+}
 
-  // Queue defender-tactics window.
+/** The attacker's assignment is in. Open the defender's block window (RR p.5
+ *  step 4) showing where the damage was assigned, or — when no block is
+ *  possible — apply the damage straight away. Leaves a pendingChoice when the
+ *  window opens; otherwise the attack is finished and the caller resumes. */
+function blockWindowOrApply(
+  G: GameState, c: CombatState, pa: NonNullable<CombatState['pendingAttack']>,
+  assignments: (string | null)[],
+): void {
+  const pend = pa.pendingAssignment!;
+  const defenderSide = other(pa.side);
+  const perUnit = new Map<string, number>();
+  for (const t of assignments) if (t !== null) perUnit.set(t, (perUnit.get(t) ?? 0) + 1);
+  // No window: a save from before blocks moved after assignment (its blocks are
+  // already counted in blocksApplied), nothing assigned, Unstoppable Assault,
+  // or CINEMATIC combat — the base tactic deck is off there, so the window was
+  // a pure hand-off, painful in async online play (#787).
+  if (!pend.blockAfter || perUnit.size === 0 || c.cinematic
+      || c.flags?.cannotBlockUntilStepEnd?.[defenderSide]) {
+    applyDamageAssignment(G, c, pa, assignments);
+    return;
+  }
+  pend.assignments = assignments;
   pa.phase = 'awaitingDefenderTactics';
+  const ss = G.map.systems[c.systemId] ?? G.map.rebelBaseSpace;
+  const assigned = [...perUnit].map(([unitId, hits]) => {
+    const u = ss.units.find((x) => x.instanceId === unitId);
+    const typeId = u?.typeId ?? '';
+    return {
+      unitId, typeId, hits,
+      damage: u?.damage ?? 0,
+      health: G.catalog.unitTypes[typeId]?.health.value ?? 1,
+    };
+  });
+  const incomingHits = assignments.filter((t) => t !== null).length;
   const defTrapped = spaceTacticsLocked(c, defenderSide, pa.theater);
   const defHand = defTrapped ? [] : (defenderSide === c.attackerSide ? c.attackerHand : c.defenderHand)
     .filter((cid) => G.catalog.tactics[cid]?.theater === pa.theater);
@@ -1832,18 +1857,25 @@ export function resolveCombatAttackerTactics(
     incomingHits,
     hand: defHand,
     systemId: c.systemId,
+    assigned,
     ...(defTrapped ? { tacticsLocked: 'its-a-trap' as const } : {}),
   };
   log(G, { kind: 'choice-request', side: defenderSide, payload: {
     kind: 'CombatDefenderTactics', theater: pa.theater, incomingHits, hand: defHand.length,
+    assigned: assigned.map((x) => ({ typeId: x.typeId, hits: x.hits })),
   }});
-  return { ok: true };
 }
 
-/** Resume attack after defender's block plays. Apply blocks, then damage. */
+/** Resume attack after defender's block plays: remove the blocked damage from
+ *  the attacker's assignment, then apply the rest. `removals` is the
+ *  defender's own choice of which assigned damage each block cancels (unit →
+ *  count); blocks they leave unplaced are spent where they save the most. */
 export function resolveCombatDefenderTactics(
   G: GameState,
-  plays: { blockCardIds: string[]; sacrificeCardIds: string[]; noEscapeCardId?: string | null },
+  plays: {
+    blockCardIds: string[]; sacrificeCardIds: string[]; noEscapeCardId?: string | null;
+    removals?: Record<string, number>;
+  },
 ): { ok: boolean; reason?: string } {
   const c = G.pendingCombat;
   if (!c) return { ok: false, reason: 'no-pending-combat' };
@@ -1903,6 +1935,18 @@ export function resolveCombatDefenderTactics(
   // Clear the defender-tactics choice before finalizeAttack runs — it may
   // queue a new CombatAssignDamage choice on top.
   G.pendingChoice = undefined;
+  const pend = pa.pendingAssignment;
+  if (pend?.assignments) {
+    // The attacker has already assigned (RR p.5 step 3); the blocks now come
+    // off that assignment (step 4) and the rest lands.
+    pend.blocksApplied = blocks;
+    if (plays.removals && typeof plays.removals === 'object') pend.removals = plays.removals;
+    applyDamageAssignment(G, c, pa, pend.assignments);
+    runCombat(G);
+    return { ok: true };
+  }
+  // A save from before blocks moved after assignment: this window opened
+  // BEFORE the attacker assigned, so finish it the old way.
   finalizeAttack(G, c, blocks);
   // If finalizeAttack queued damage assignment, return now and wait for
   // resolveCombatAssignDamage. Otherwise (no hits / no targets), the
@@ -1917,7 +1961,7 @@ export function resolveCombatDefenderTactics(
  *  attacker is the human, the UI prompts; AI auto-resolves via heuristic.
  *  If there's nothing to assign (no hits or no targets), records the
  *  report and finishes the attack inline. */
-function finalizeAttack(G: GameState, c: CombatState, blocksApplied: number): void {
+function finalizeAttack(G: GameState, c: CombatState, blocksApplied: number, blockAfter = false): void {
   const pa = c.pendingAttack!;
 
   // Build the full hit list (rolled hits + bonus damage from tactics).
@@ -2042,7 +2086,7 @@ function finalizeAttack(G: GameState, c: CombatState, blocksApplied: number): vo
   }
 
   pa.phase = 'awaitingDamageAssignment';
-  pa.pendingAssignment = { blocksApplied, applicableHits };
+  pa.pendingAssignment = { blocksApplied, applicableHits, ...(blockAfter ? { blockAfter: true } : {}) };
 
   // A prompt with only one possible answer is not a decision (#793): when
   // every hit has at most one legal target, apply that assignment instead of
@@ -2065,7 +2109,7 @@ function finalizeAttack(G: GameState, c: CombatState, blocksApplied: number): vo
         theater: pa.theater, hits: applicableHits.length, blocksApplied,
         targets: pa.autoAssigned,
       }});
-      applyDamageAssignment(G, c, pa, forced);
+      blockWindowOrApply(G, c, pa, forced);
       return;
     }
   }
@@ -2103,8 +2147,9 @@ export function resolveCombatAssignDamage(
   const choice = G.pendingChoice;
   const bad = assignmentError(choice.hits, choice.targetsByHit, assignments);
   if (bad) return { ok: false, reason: bad };
-  applyDamageAssignment(G, c, pa, assignments);
   G.pendingChoice = undefined;
+  blockWindowOrApply(G, c, pa, assignments);
+  if (G.pendingChoice) return { ok: true }; // defender's block window opened
   runCombat(G);
   return { ok: true };
 }
@@ -2179,10 +2224,22 @@ function applyDamageAssignment(
       if (t !== null) assignedCount.set(t, (assignedCount.get(t) ?? 0) + 1);
     }
     const ss = G.map.systems[c.systemId] ?? G.map.rebelBaseSpace;
+    // The defender's own picks come first (#864), clamped to what was actually
+    // assigned to each unit and to the blocks played.
+    let budget = blocks;
+    for (const [id, n] of Object.entries(pa.pendingAssignment!.removals ?? {})) {
+      const take = Math.min(Math.max(0, Math.floor(Number(n) || 0)), assignedCount.get(id) ?? 0, budget);
+      if (take <= 0) continue;
+      cancelsLeft.set(id, take);
+      assignedCount.set(id, assignedCount.get(id)! - take);
+      budget -= take;
+    }
+    const picked = new Map(cancelsLeft);
     type Cand = { id: string; cost: number; value: number; assigned: number };
     const rescues: Cand[] = [];
     const others: Cand[] = [];
     for (const [id, assigned] of assignedCount) {
+      if (assigned <= 0) continue;
       const u = ss.units.find((x) => x.instanceId === id);
       const hp = u ? G.catalog.unitTypes[u.typeId]?.health.value : undefined;
       if (!u || hp === undefined) continue;
@@ -2193,11 +2250,10 @@ function applyDamageAssignment(
       else others.push({ id, cost: 0, value, assigned });
     }
     rescues.sort((a, b) => a.cost - b.cost || b.value - a.value || (a.id < b.id ? -1 : 1));
-    let budget = blocks;
     for (const r of rescues) {
       if (r.cost > budget) continue;
       budget -= r.cost;
-      cancelsLeft.set(r.id, r.cost);
+      cancelsLeft.set(r.id, (picked.get(r.id) ?? 0) + r.cost);
     }
     // Leftover blocks still remove real damage markers — spend them on the
     // units that will survive, biggest first.
@@ -2205,7 +2261,7 @@ function applyDamageAssignment(
     for (const o of [...rescues, ...others]) {
       if (budget <= 0) break;
       const already = cancelsLeft.get(o.id) ?? 0;
-      const room = Math.min(o.assigned - already, budget);
+      const room = Math.min(o.assigned - (already - (picked.get(o.id) ?? 0)), budget);
       if (room <= 0) continue;
       cancelsLeft.set(o.id, already + room);
       budget -= room;

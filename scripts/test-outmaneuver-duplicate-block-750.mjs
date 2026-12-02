@@ -69,6 +69,11 @@ function combatAtDefenderTactics(seed, cards) {
     if (ch.kind === 'CombatAddLeaderPick') { combat.resolveCombatAddLeaderPick(G, null); continue; }
     if (ch.kind === 'SpecialDieSpend') { combat.resolveSpecialDieSpend(G, { draws: 0, playCardIds: [] }); continue; }
     if (ch.kind === 'CombatAttackerTactics') { combat.resolveCombatAttackerTactics(G, { damageBoostCardIds: [] }); continue; }
+    // RR p.5: the attacker assigns first, then the block window opens (#864).
+    if (ch.kind === 'CombatAssignDamage') {
+      combat.resolveCombatAssignDamage(G, ch.hits.map((_, hi) => (ch.targetsByHit[hi] ?? [])[0] ?? null));
+      continue;
+    }
     if (ch.kind === 'CombatDefenderTactics') break;
     return null; // this seed wandered somewhere else
   }

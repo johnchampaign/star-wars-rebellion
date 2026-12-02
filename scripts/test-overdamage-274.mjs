@@ -70,6 +70,10 @@ function tryOverdamage(cinematic) {
     assignments[tieHits[0]] = tie.instanceId;
     assignments[tieHits[1]] = tie.instanceId;
     const r = combat.resolveCombatAssignDamage(G, assignments);
+    // RR p.5: the defender's block window opens AFTER assignment (#864).
+    if (G.pendingChoice?.kind === 'CombatDefenderTactics') {
+      combat.resolveCombatDefenderTactics(G, { blockCardIds: [], sacrificeCardIds: [] });
+    }
     return { ok: r.ok, reason: r.reason, tieDamage: tie.damage, seed };
   }
   return null;

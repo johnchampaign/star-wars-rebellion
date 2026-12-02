@@ -1304,6 +1304,11 @@ export type ChoiceRequest =
       hand: string[];            // defender's tactic-card IDs of this theater
       systemId: SystemId;
       tacticsLocked?: 'its-a-trap';
+      // Where the attacker assigned the damage (RR p.5: blocks are played
+      // AFTER assignment and remove assigned damage, #864). `damage` is what
+      // the unit already carries, `hits` what was just assigned to it. Absent
+      // on saves from before the reorder.
+      assigned?: { unitId: UnitInstanceId; typeId: string; hits: number; damage: number; health: number }[];
     }
   | {
       // Build-phase choice. Refresh pauses after enumerating which icons
@@ -1829,6 +1834,13 @@ export type CombatState = {
     // the attacker must assign (post-blocks), and the legal targets per
     // hit (computed when the choice is queued).
     pendingAssignment?: {
+      // New flow (#864): the defender's block window opens AFTER assignment.
+      // Unset on older saves, whose blocks were already played up front.
+      blockAfter?: boolean;
+      // The attacker's picks, held while the defender's block window is open.
+      assignments?: (UnitInstanceId | null)[];
+      // The defender's choice of which assigned damage to cancel (unit → count).
+      removals?: Record<string, number>;
       blocksApplied: number;
       applicableHits: {
         color: 'red' | 'black' | null;

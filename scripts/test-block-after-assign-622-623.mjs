@@ -43,9 +43,9 @@ function setup(seed) {
   return G;
 }
 
-/** Drive combat until the Empire is asked to assign damage. `blocks` block
- *  cards are played by the Rebel defender when the chance comes. */
-function driveToEmpireAssign(G, blockCards) {
+/** Drive combat until the Empire is asked to assign damage. Every other
+ *  prompt is answered with the do-nothing option. */
+function driveToEmpireAssign(G) {
   for (let i = 0; i < 3000 && G.pendingCombat; i++) {
     const c = G.pendingChoice;
     if (c && c.kind === 'CombatAssignDamage' && c.side === 'Empire') return c;
@@ -58,13 +58,9 @@ function driveToEmpireAssign(G, blockCards) {
       case 'CombatAttackerTactics':
         combat.resolveCombatAttackerTactics(G, { concentrateFireCardId: null, damageBoostCardIds: [] });
         break;
-      case 'CombatDefenderTactics': {
-        // Stack the deck: the defender's hand is redrawn during combat setup,
-        // so force the block cards in right at the moment they're playable.
-        if (blockCards.length > 0) G.pendingCombat.defenderHand = [...blockCards];
-        combat.resolveCombatDefenderTactics(G, { blockCardIds: [...blockCards], sacrificeCardIds: [] });
+      case 'CombatDefenderTactics':
+        combat.resolveCombatDefenderTactics(G, { blockCardIds: [], sacrificeCardIds: [] });
         break;
-      }
       case 'RetreatDecision': combat.resolveRetreatDecision(G, null, null); break;
       case 'CombatAssignDamage':
         combat.resolveCombatAssignDamage(G, c.hits.map((_, hi) => (c.targetsByHit[hi] ?? [])[0] ?? null));
@@ -75,57 +71,128 @@ function driveToEmpireAssign(G, blockCards) {
   return null;
 }
 
-console.log('\n[ #622 every rolled hit is offered for assignment, blocks come off after ]');
-{
-  // Find a seed where the defender holds a block card AND the attacker rolls
-  // more hits than the blocks can absorb.
-  let found = null;
-  for (let seed = 1; seed <= 300 && !found; seed++) {
+/** A combat paused on an Empire assignment of at least `minHits` rolled hits. */
+function findAssign(minHits) {
+  for (let seed = 1; seed <= 300; seed++) {
     const G = setup(seed);
     if (!G.pendingCombat) continue;
-    const c = driveToEmpireAssign(G, ['space-defensive-formation']);
+    const c = driveToEmpireAssign(G);
     if (!c) continue;
-    const pa = G.pendingCombat?.pendingAttack;
-    if (!pa || !pa.pendingAssignment?.blocksApplied) continue;
+    const pa = G.pendingCombat.pendingAttack;
     const rolledHits = pa.dice.filter((d) => d.face === 'hit' || d.face === 'direct-hit').length;
-    if (rolledHits <= pa.pendingAssignment.blocksApplied) continue;
-    found = { c, pa, rolledHits, G, seed };
+    if (rolledHits < minHits) continue;
+    return { G, c, pa, rolledHits, seed };
   }
-  check('found a combat where the defender blocked', !!found, 'no blocking seed in 300 tries');
-  if (found) {
-    const { c, pa, rolledHits } = found;
-    const blocks = pa.pendingAssignment.blocksApplied;
-    check('the attacker is offered EVERY hit, not hits-minus-blocks',
-      c.hits.length === rolledHits + pa.bonusDamage,
-      `offered=${c.hits.length} rolled=${rolledHits} bonus=${pa.bonusDamage} blocks=${blocks}`);
-    check('the choice tells the UI how many blocks are pending',
-      c.blocksApplied === blocks, `choice.blocksApplied=${c.blocksApplied} expected=${blocks}`);
+  return null;
+}
+const damageOn = (G) => new Map(G.map.systems.felucia.units.map((u) => [u.instanceId, u.damage]));
+const dealtSince = (G, before) => G.map.systems.felucia.units
+  .reduce((acc, u) => acc + Math.max(0, u.damage - (before.get(u.instanceId) ?? 0)), 0);
 
-    // Assign every hit to the first legal target, then confirm the blocks
-    // actually removed that many points of damage.
-    const before = new Map(found.G.map.systems.felucia.units.map((u) => [u.instanceId, u.damage]));
+console.log('\n[ #622 / #864 the attacker assigns every hit BEFORE the defender blocks ]');
+{
+  const found = findAssign(2);
+  check('found an Empire assignment with 2+ hits', !!found, 'none in 300 seeds');
+  if (found) {
+    const { G, c, pa, rolledHits } = found;
+    check('the attacker is offered EVERY hit',
+      c.hits.length === rolledHits + pa.bonusDamage,
+      `offered=${c.hits.length} rolled=${rolledHits} bonus=${pa.bonusDamage}`);
+    check('the attacker is not told about blocks (none have been played yet)',
+      !c.blocksApplied, `choice.blocksApplied=${c.blocksApplied}`);
+
+    const before = damageOn(G);
     const assignments = c.hits.map((_, hi) => (c.targetsByHit[hi] ?? [])[0] ?? null);
     const assignable = assignments.filter((a) => a !== null).length;
-    const r = combat.resolveCombatAssignDamage(found.G, assignments);
+    const r = combat.resolveCombatAssignDamage(G, assignments);
     check('assignment accepted', r.ok, r.reason);
-    const dealt = found.G.map.systems.felucia.units
-      .reduce((acc, u) => acc + Math.max(0, u.damage - (before.get(u.instanceId) ?? 0)), 0);
-    // Units destroyed this step are staged (still on the board) in base combat,
-    // so every point of damage that landed is still countable above.
-    check('exactly `blocks` of the assigned damage was removed',
-      dealt === assignable - blocks, `dealt=${dealt} assigned=${assignable} blocks=${blocks}`);
+    const w = G.pendingChoice;
+    check('the defender\'s block window opens AFTER the assignment',
+      w?.kind === 'CombatDefenderTactics' && w.side === 'Rebel', `pending=${w?.kind}`);
+    check('no damage has landed while the block window is open',
+      dealtSince(G, before) === 0, `dealt=${dealtSince(G, before)}`);
+    const shown = (w?.assigned ?? []).reduce((acc, x) => acc + x.hits, 0);
+    check('the window shows where every assigned damage went',
+      shown === assignable && w.incomingHits === assignable,
+      `shown=${shown} incoming=${w?.incomingHits} assigned=${assignable}`);
+
+    // Play one free block; exactly one assigned damage must come off.
+    G.pendingCombat.defenderHand = ['space-defensive-formation'];
+    const r2 = combat.resolveCombatDefenderTactics(G, {
+      blockCardIds: ['space-defensive-formation'], sacrificeCardIds: [],
+    });
+    check('block accepted', r2.ok, r2.reason);
+    check('exactly 1 of the assigned damage was removed',
+      dealtSince(G, before) === assignable - 1, `dealt=${dealtSince(G, before)} assigned=${assignable}`);
+  }
+}
+
+console.log('\n[ #864 the defender chooses WHICH assigned damage a block removes ]');
+{
+  // Split 2 hits over two Corvettes, then block the damage on the SECOND one.
+  // The automatic pick is deterministic, so run it both ways: whichever unit
+  // the defender names must be the one that is spared.
+  const run = (pickIdx) => {
+    const found = findAssign(2);
+    if (!found) return null;
+    const { G, c } = found;
+    const targets = [...new Set(c.targetsByHit.flat())].slice(0, 2);
+    if (targets.length < 2) return null;
+    let n = 0;
+    const assignments = c.hits.map((_, hi) => {
+      if (n >= 2) return null;
+      const t = targets[n];
+      if (!c.targetsByHit[hi].includes(t)) return null;
+      n++; return t;
+    });
+    if (n < 2) return null;
+    const before = damageOn(G);
+    combat.resolveCombatAssignDamage(G, assignments);
+    if (G.pendingChoice?.kind !== 'CombatDefenderTactics') return null;
+    G.pendingCombat.defenderHand = ['space-defensive-formation'];
+    const r = combat.resolveCombatDefenderTactics(G, {
+      blockCardIds: ['space-defensive-formation'], sacrificeCardIds: [],
+      removals: { [targets[pickIdx]]: 1 },
+    });
+    const dmg = (id) => (G.map.systems.felucia.units.find((u) => u.instanceId === id)?.damage ?? 0) - (before.get(id) ?? 0);
+    return { ok: r.ok, spared: dmg(targets[pickIdx]), other: dmg(targets[1 - pickIdx]) };
+  };
+  for (const pickIdx of [0, 1]) {
+    const res = run(pickIdx);
+    check(`set up a 2-target split (defender spares target ${pickIdx + 1})`, !!res && res.ok);
+    if (res) {
+      check(`  the named unit took no damage, the other took its hit`,
+        res.spared === 0 && res.other === 1, `spared=${res.spared} other=${res.other}`);
+    }
+  }
+
+  // A removal the defender has no block for, or on a unit nothing was assigned
+  // to, cancels nothing.
+  const found = findAssign(2);
+  if (found) {
+    const { G, c } = found;
+    const before = damageOn(G);
+    const assignments = c.hits.map((_, hi) => (c.targetsByHit[hi] ?? [])[0] ?? null);
+    const assignable = assignments.filter((a) => a !== null).length;
+    combat.resolveCombatAssignDamage(G, assignments);
+    const r = combat.resolveCombatDefenderTactics(G, {
+      blockCardIds: [], sacrificeCardIds: [], removals: { [assignments.find((a) => a)]: 5, bogus: 3 },
+    });
+    check('removals without a block card cancel nothing',
+      r.ok && dealtSince(G, before) === assignable, `dealt=${dealtSince(G, before)} assigned=${assignable}`);
   }
 }
 
 console.log('\n[ #623 Take It Down still lands 2 damage when the defender blocks 1 ]');
 {
   // Drive a combat to the assignment step with no blocks, then hand-build the
-  // pending attack the way #623 saw it: one blank die, Take It Down (+2) and
+  // pending attack the way #623 saw it (and the way a game saved before #864,
+  // with its block already played up front, still resumes): one blank die, Take It Down (+2) and
   // Critical Hit (+1) as bonus damage, and 1 block from the defender.
   let G = null, c = null;
   for (let seed = 1; seed <= 300 && !c; seed++) {
     G = setup(seed);
-    c = driveToEmpireAssign(G, []);
+    c = driveToEmpireAssign(G);
   }
   check('reached an Empire damage assignment', !!c);
   if (c) {

@@ -149,7 +149,7 @@ export type RebellionAction =
       kind: 'resolveCombatAttackerTactics';
       plays: { concentrateFireCardId?: string | null; damageBoostCardIds?: string[] };
     }
-  | { kind: 'resolveCombatDefenderTactics'; plays: { blockCardIds: string[]; sacrificeCardIds: string[] } }
+  | { kind: 'resolveCombatDefenderTactics'; plays: { blockCardIds: string[]; sacrificeCardIds: string[]; noEscapeCardId?: string | null; removals?: Record<string, number> } }
   | { kind: 'resolveYodaReroll'; rerollIndex: number | null }
   | { kind: 'resolveR2D2Flip'; flipIndex: number | null }
   // RoE Cinematic combat sub-choices (all called from CombatBoardLive).

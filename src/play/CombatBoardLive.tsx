@@ -1464,10 +1464,31 @@ function DefenderTacticsPanel({ G, choice, onPersist }: {
   if (playFree && free) blocks.push(free);
   if (usePaid && paid && sacrifice) { blocks.push(paid); sacs.push(sacrifice); }
 
+  // RR p.5 step 4: blocks remove damage ALREADY assigned, and the defender
+  // picks which (#864). `removals` is unit → damage to cancel; anything left
+  // unplaced is spent by the engine where it saves the most.
+  const assigned = choice.assigned ?? [];
+  const blockCount = (playFree ? 1 : 0) + (usePaid && paid && sacrifice ? 2 : 0);
+  const [removals, setRemovals] = useState<Record<string, number>>({});
+  // Clamp to the blocks currently ticked, in list order, so unticking a card
+  // can never leave more cancels placed than blocks played.
+  const placed: Record<string, number> = {};
+  {
+    let left = blockCount;
+    for (const a of assigned) {
+      const n = Math.min(removals[a.unitId] ?? 0, a.hits, left);
+      if (n > 0) { placed[a.unitId] = n; left -= n; }
+    }
+  }
+  const placedTotal = Object.values(placed).reduce((x, y) => x + y, 0);
+  const bump = (unitId: string, d: number) =>
+    setRemovals({ ...placed, [unitId]: Math.max(0, (placed[unitId] ?? 0) + d) });
+
   const submit = (b: string[], s: string[]) => {
     const r = combat.resolveCombatDefenderTactics(G, {
       blockCardIds: b, sacrificeCardIds: s,
       noEscapeCardId: useNE ? defNoEscape : null,
+      ...(b.length > 0 && placedTotal > 0 ? { removals: placed } : {}),
     });
     if (!r.ok) alert(`Cannot resolve: ${r.reason}`);
     onPersist();
@@ -1476,9 +1497,50 @@ function DefenderTacticsPanel({ G, choice, onPersist }: {
   return (
     <div>
       <div style={{ fontSize: 13, marginBottom: 6 }}>
-        <b>Defender tactics:</b> {choice.incomingHits} incoming hit{choice.incomingHits === 1 ? '' : 's'} —
+        <b>Defender tactics:</b> {choice.incomingHits} damage assigned to your units —
         play blocks?
       </div>
+      {assigned.length > 0 && (
+        <div style={{ fontSize: 12, marginBottom: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {assigned.map((a) => {
+            const name = G.catalog.unitTypes[a.typeId]?.name ?? a.typeId;
+            const cancel = placed[a.unitId] ?? 0;
+            const total = a.damage + a.hits - cancel;
+            const dies = total >= a.health;
+            return (
+              <div key={a.unitId} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ minWidth: 150 }}><b>{name}</b></span>
+                <span style={{ color: '#ff8a80' }}>
+                  {a.hits} assigned{a.damage > 0 ? ` (+${a.damage} already)` : ''}
+                </span>
+                <span style={{ color: dies ? '#ff6961' : '#8fd08f' }}>
+                  → {total}/{a.health} {dies ? 'destroyed' : 'survives'}
+                </span>
+                {blockCount > 0 && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
+                    <button
+                      onClick={() => bump(a.unitId, -1)} disabled={cancel === 0}
+                      style={{ ...btn('#2a2c33'), padding: '0 7px' }}
+                    >−</button>
+                    <span style={{ minWidth: 62, textAlign: 'center', color: '#8fd0ff' }}>block {cancel}</span>
+                    <button
+                      onClick={() => bump(a.unitId, 1)}
+                      disabled={cancel >= a.hits || placedTotal >= blockCount}
+                      style={{ ...btn('#2a2c33'), padding: '0 7px' }}
+                    >+</button>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {blockCount > 0 && (
+            <div style={{ fontSize: 11, color: '#8fd0ff' }}>
+              🛡 Choose which assigned damage to block ({placedTotal}/{blockCount} placed).
+              {placedTotal < blockCount && ' Any block you don’t place goes where it saves the most.'}
+            </div>
+          )}
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         {free && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
@@ -1554,7 +1616,7 @@ function DefenderTacticsPanel({ G, choice, onPersist }: {
           >
             {/* Damage blocked, not card count: defensive-formation blocks 1,
                 dig-in/outmaneuver block up to 2. */}
-            Block {(playFree ? 1 : 0) + (usePaid && paid && sacrifice ? 2 : 0)}
+            Block {blockCount}
           </button>
         </div>
       </div>
@@ -1602,8 +1664,7 @@ function AssignDamagePanel({ G, choice, c, assignments, selectedHitIdx, setSelec
       {!!choice.blocksApplied && choice.blocksApplied > 0 && (
         <div style={{ fontSize: 11, color: '#8fd0ff', marginBottom: 6 }}>
           🛡 The defender blocked <b>{choice.blocksApplied}</b> damage. Assign all your
-          hits anyway — blocks come off <i>after</i> you assign, and the defender chooses
-          which assigned damage they cancel.
+          hits anyway — blocks come off <i>after</i> you assign.
         </div>
       )}
       {/* "Target the Star Destroyers" (Wedge) — the conversion is made by
