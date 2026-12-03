@@ -2483,6 +2483,10 @@ export type GameState = {
   // the online server reads to auto-play those seats). Absent/empty = all
   // seats are human.
   aiSides?: Side[];
+  /** Online: seats the AI took over from a person who went away. Never cleared,
+   *  even if they return — so a game that began between two people is still
+   *  known as one while the AI plays a seat (reports hide secrets, #865). */
+  aiTakeovers?: Side[];
 
   // Determinism
   rng: SeededRngState;
