@@ -145,6 +145,10 @@ const raw = load('passivity-580.json');
 // default ON) moved the Rebel's Build Alliance targets inside the rollouts and
 // collapsed it again: floor off forfeits 0/10 with it on, 1/10 with it off;
 // floor on stays 0/10. The control child runs with SWR_REBEL_LOYALTY_YIELD=0.
+// 2026-12-03: the #869 region scoring of Fear Will Keep Them in Line
+// (SWR_FEAR_REGION, default on) re-priced an Empire reveal on this board and
+// collapsed the tie again: floor off 0/10 with it on, 1/10 with it off; floor
+// on stays 0/10. The control child runs with SWR_FEAR_REGION=0.
 if (process.env.PASS580_CHILD === '1') {
   console.log(JSON.stringify({ rateOff: withPassZ('0', () => passRate(raw, 10)) }));
   process.exit(0);
@@ -153,7 +157,7 @@ console.log('[ control: with the floor OFF, this board still forfeits sometimes 
 {
   const { execFileSync } = await import('node:child_process');
   const child = JSON.parse(execFileSync(process.execPath, [fileURLToPath(import.meta.url)],
-    { env: { ...process.env, PASS580_CHILD: '1', SWR_EMPIRE_CALIB: '0', SWR_BASE_STRIP_GUARD: '0', SWR_LOYALTY_SHAPE: '0', SWR_SEARCH_MEMORY: '0', SWR_REBEL_LOYALTY_YIELD: '0' }, encoding: 'utf8' }).trim().split('\n').pop());
+    { env: { ...process.env, PASS580_CHILD: '1', SWR_EMPIRE_CALIB: '0', SWR_BASE_STRIP_GUARD: '0', SWR_LOYALTY_SHAPE: '0', SWR_SEARCH_MEMORY: '0', SWR_REBEL_LOYALTY_YIELD: '0', SWR_FEAR_REGION: '0' }, encoding: 'utf8' }).trim().split('\n').pop());
   const rateOff = child.rateOff;
   console.log('    (control arm runs with SWR_EMPIRE_CALIB=0 — see the note above)');
   console.log(`    floor off: passed in ${(100 * rateOff).toFixed(0)}% of 10 seeds`);

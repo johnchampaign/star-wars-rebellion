@@ -5034,6 +5034,16 @@ function actionCardPlayHint(G: GameState, side: Side, cardId: string): string | 
     case 'Immediate':
       return '⚡ Triggers automatically at the right moment — you\'ll be prompted (you don\'t play it from hand).';
     case 'StartOfCombat':
+      // Good Intel was reprinted in Rise of the Empire with a second sentence.
+      // The effect is in play, but a player's own art module can carry the
+      // base-game printing, so the picture shows only the first sentence and
+      // nothing said the second one applies (#866).
+      if (cardId === 'good-intel' && G.expansion?.cinematicCombat) {
+        return '⚔ Offered at the start of a combat you\'re in — you\'ll be prompted then. '
+          + 'This game uses advanced tactic cards, so the expansion wording applies: each round the Rebel '
+          + 'picks and reveals a tactic card first, then you choose yours. '
+          + '(The card picture may show the older base-game printing.)';
+      }
       return '⚔ Offered at the start of a combat you\'re in — you\'ll be prompted then.';
     case 'Special':
       return '✦ Triggers at its specific moment (e.g. during a mission or combat) — you\'ll be prompted.';
