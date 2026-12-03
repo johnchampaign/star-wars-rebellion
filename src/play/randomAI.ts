@@ -2063,10 +2063,73 @@ function coruscantReliefTerm(G: GameState, targetSysId: SystemId): number {
   return known ? base * 1.5 : base;
 }
 
+/** SWR_FEAR_REGION=0 restores the old Fear Will Keep Them in Line scoring (by
+ *  the system the leader goes to) and the old "any non-Imperial system" pick.
+ *  Default ON; the counterfactual for test-fear-region-869. */
+const FEAR_REGION: boolean = (() => {
+  try {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    if (proc?.env?.SWR_FEAR_REGION === '0') return false;
+  } catch { /* browser: no process */ }
+  return true;
+})();
+
+/** What ONE Imperial loyalty gain in `sysId` is worth. 0 where it does nothing
+ *  (already Imperial, Coruscant, a remote or destroyed system: gainLoyalty
+ *  refuses all four).
+ *   - neutral: becomes Imperial-loyal, so it builds from every icon (all but
+ *     the left-most were locked if it was subjugated, RR "Subjugation").
+ *     Priced like the single-system loyalty missions: 2 per icon + the yield.
+ *   - Rebel-loyal and free: goes neutral and stops building for the Rebel.
+ *     Same 12 + 2 per icon Imperial Propaganda pays for it (#857).
+ *   - Rebel-loyal under subjugation: only strips a marker the Rebel was
+ *     getting nothing from. A token 3.
+ *  Exported for tests (#869). */
+export function empireLoyaltyGainValue(G: GameState, sysId: SystemId): number {
+  const d = G.catalog.systems[sysId];
+  const ss = G.map.systems[sysId];
+  if (!d || !ss || d.isCoruscant || d.isRemote || ss.destroyed || ss.loyalty === 'imperial') return 0;
+  const icons = d.resources ?? [];
+  if (ss.loyalty === 'rebel') return ss.subjugated ? 3 : 12 + icons.length * 2;
+  const unlocked = ss.subjugated ? icons.slice(1) : icons;
+  return unlocked.length * 2
+    + LOYALTY_YIELD_W * unlocked.reduce((a, r) => a + iconBuildValue(G, 'Empire', { theater: r.type, shape: r.shape }), 0);
+}
+
+/** The systems Fear Will Keep Them in Line may gain loyalty in when attempted
+ *  at `targetSysId` (its whole region; the handler's own filter), best first by
+ *  empireLoyaltyGainValue. Exported for tests (#869). */
+export function fearWillKeepThemInLineRanked(G: GameState, targetSysId: SystemId): SystemId[] {
+  const region = G.catalog.systems[targetSysId]?.region;
+  if (region == null) return [];
+  return (Object.values(G.catalog.systems)
+    .filter((d) => d.region === region && !d.isCoruscant && !d.isRemote)
+    .map((d) => d.id) as SystemId[])
+    .map((id, i) => ({ id, i, v: empireLoyaltyGainValue(G, id) }))
+    .sort((a, b) => b.v - a.v || a.i - b.i)
+    .map((x) => x.id);
+}
+
 export function empireMissionTargetScore(G: GameState, missionId: string, targetSysId: SystemId): number {
   let s = 0;
   const sys = G.catalog.systems[targetSysId];
   if (!sys) return -Infinity;
+  // Fear Will Keep Them in Line: "gain 1 loyalty in 2 systems in this REGION".
+  // The system the leader goes to only has to hold a Star Destroyer or Death
+  // Star; the two gains land wherever in the region the Empire likes. It was
+  // scored as if it gained loyalty in the target itself, so with a Star
+  // Destroyer over Naboo (Naboo and Utapau both free, Rebel-loyal and building)
+  // it went to Toydaria instead and stripped a marker from a world it already
+  // occupied (#869). Worth the two best gains in the region; a region with
+  // nothing to gain reads as wasted, like any loyalty mission on an Imperial
+  // world.
+  if (FEAR_REGION && missionId === 'fear-will-keep-them-in-line') {
+    const top = fearWillKeepThemInLineRanked(G, targetSysId).slice(0, 2)
+      .reduce((a, id) => a + empireLoyaltyGainValue(G, id), 0);
+    // The opposition term below still applies: it is about the system the
+    // leader stands in.
+    return (top > 0 ? top : -30) + oppositionTargetTerm(G, 'Empire', missionId, targetSysId);
+  }
   // Generally prefer high-resource systems for build/diplomacy missions.
   const resourceWeight = (sys.resources?.length ?? 0);
   const sysState = G.map.systems[targetSysId];
@@ -6293,8 +6356,14 @@ function stepOnceInner(G: GameState, side: Side): boolean {
   }
   if (G.pendingChoice && G.pendingChoice.kind === 'FearWillKeepThemInLinePick' && G.pendingChoice.side === side) {
     const c = G.pendingChoice;
-    // Prefer non-Imperial systems first.
+    // Take the two gains that are worth the most. "Any non-Imperial system
+    // first" spent one on Bothawui, Rebel-loyal but already subjugated, with a
+    // free neutral world in the same region left unconverted (#869).
     const ranked = [...c.candidates].sort((a, b) => {
+      if (FEAR_REGION) {
+        const d = empireLoyaltyGainValue(G, b) - empireLoyaltyGainValue(G, a);
+        if (d !== 0) return d;
+      }
       const aRebel = G.map.systems[a]?.loyalty !== 'imperial' ? 1 : 0;
       const bRebel = G.map.systems[b]?.loyalty !== 'imperial' ? 1 : 0;
       return bRebel - aRebel;
