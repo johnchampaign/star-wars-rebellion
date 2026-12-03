@@ -590,6 +590,9 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   // in progress — there is no resumeSaved() to fast-forward this cursor, so
   // starting at 0 re-announced every project draw / objective draw / rescue
   // since turn 1 on every page load (#860). Start at the current end of log.
+  // The online seat, for refresh(): its closure never sees `online` change.
+  const onlineSeatRef = useRef<Side | null>(null);
+  onlineSeatRef.current = online?.you ?? null;
   const seenObjectiveLogIdxRef = useRef<number>(online?.view?.turnLog?.length ?? 0);
   // "What the AI just did" banner. The AI takes its turns without player
   // input (moves, leader placements, combats), and players reported losing
@@ -952,6 +955,8 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     const G = gameRef.current;
     if (G && G.turnLog) {
       const humanSidePref = (() => {
+        // Online the stored side is whatever the last LOCAL game used (#865).
+        if (onlineSeatRef.current) return onlineSeatRef.current;
         try { return localStorage.getItem(LS_HUMAN_SIDE) || 'Rebel'; } catch { return 'Rebel'; }
       })();
       // NB: "objective scored" notices come from the engine's G.objectiveReports
@@ -2344,14 +2349,17 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         <TacticKeyModal G={G} onClose={() => setShowTacticKey(false)} />
       )}
 
-      <div style={{ display: peekBoard ? 'none' : 'contents' }}>
+      {/* Outside the peek wrapper too: while peeking, the button opened a dialog
+          that stayed invisible, so reporting looked broken (#865). */}
       {showReport && (
         <ReportProblemModal
           G={G}
+          online={online ? { you: online.you, gameId: online.gameId } : undefined}
           screenshotBase64={reportScreenshot}
           onClose={() => { setShowReport(false); setReportScreenshot(null); }}
         />
       )}
+      <div style={{ display: peekBoard ? 'none' : 'contents' }}>
       {showSupply && (
         <SupplyPanel G={G} onClose={() => setShowSupply(false)} />
       )}
@@ -12700,8 +12708,11 @@ function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side;
 // Report Problem Modal
 // ============================================================================
 
-function ReportProblemModal({ G, screenshotBase64, onClose }: {
+function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
   G: GameState;
+  /** Set for an online game. The stored side and game id belong to the last
+   *  LOCAL game, so online reports carried the wrong seat and id (#865). */
+  online?: { you: Side | null; gameId?: string };
   /** Base64 PNG (no data-URL prefix) captured before this modal mounted.
    *  Sent with the report so the issue includes a visual snapshot of what
    *  the player was looking at. May be null if capture failed. */
@@ -12721,10 +12732,12 @@ function ReportProblemModal({ G, screenshotBase64, onClose }: {
   // Which side the reporter controlled (and which the AI did). This modal is a
   // sibling component, so humanSide isn't in scope here — read the recorded
   // value straight from localStorage (same source the main game sets it from).
-  const humanSide = (() => {
+  const humanSide = online ? (online.you ?? undefined) : (() => {
     try { return localStorage.getItem(LS_HUMAN_SIDE) || undefined; } catch { return undefined; }
   })();
-  const aiSide = humanSide === 'Rebel' ? 'Empire' : humanSide === 'Empire' ? 'Rebel' : undefined;
+  const otherSeat: Side | undefined = humanSide === 'Rebel' ? 'Empire' : humanSide === 'Empire' ? 'Rebel' : undefined;
+  // Online the opponent may be a person.
+  const aiSide = online && otherSeat && !G.aiSides?.includes(otherSeat) ? undefined : otherSeat;
 
   const buildReport = () => ({
     schema: 'rebellion-report-v1',
@@ -12734,7 +12747,9 @@ function ReportProblemModal({ G, screenshotBase64, onClose }: {
     description,
     // Log-format v2 join keys: gameId ties this report to the game's uploaded
     // play log; build says which deployed commit produced the behavior.
-    gameId: (() => { try { return localStorage.getItem(LS_GAME_ID) || undefined; } catch { return undefined; } })(),
+    gameId: online ? online.gameId
+      : (() => { try { return localStorage.getItem(LS_GAME_ID) || undefined; } catch { return undefined; } })(),
+    online: !!online,
     build: buildId(),
     // Whether the Empire strike-fleet planner (#539) was active — a triager
     // needs to know if reported AI behavior came from the planner or baseline.

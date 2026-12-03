@@ -25,6 +25,8 @@ interface ReportBody {
   reporterId?: string;
   humanSide?: string;
   aiSide?: string;
+  /** True for an online game; its opponent may be a person (no aiSide). */
+  online?: boolean;
   // AI-config attribution. Every one of these changes how the AI plays, and the
   // open report queue is almost entirely AI-behavior reports — without them a
   // triager cannot tell which AI produced the behavior being described.
@@ -110,13 +112,16 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   // strip / sanitize — GitHub preserves HTML comments in issue bodies and
   // they're invisible in the rendered view.
   const reporterTag = reporterId ? `<!-- reporter:${reporterId} -->` : '';
+  const opponentLabel = body.online && !body.aiSide ? 'online opponent: human'
+    : `AI: ${body.aiSide || (body.humanSide === 'Rebel' ? 'Empire' : 'Rebel')}`;
   const sideLine = body.humanSide
-    ? `\n\n**Reporter played: ${body.humanSide}** (AI: ${body.aiSide || (body.humanSide === 'Rebel' ? 'Empire' : 'Rebel')})`
+    ? `\n\n**Reporter played: ${body.humanSide}** (${opponentLabel})`
     : '';
   const sections: string[] = [`${reporterTag}\n**What happened**\n\n${description}${sideLine}`];
   sections.push(
     `**Build / context**\n\n` +
-    `- humanSide: \`${body.humanSide || 'unknown'}\`  (AI: \`${body.aiSide || 'unknown'}\`)\n` +
+    `- humanSide: \`${body.humanSide || 'unknown'}\`  (AI: \`${body.aiSide || (body.online ? 'none' : 'unknown')}\`)\n` +
+    `- online: \`${body.online === undefined ? '?' : body.online}\`\n` +
     `- userAgent: \`${body.userAgent || ''}\`\n` +
     `- canEncodeState: \`${body.canEncodeState}\`\n` +
     `- build: \`${body.build || 'unknown'}\`\n` +
