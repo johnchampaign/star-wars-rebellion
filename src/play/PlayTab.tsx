@@ -11529,7 +11529,10 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
           <div style={{ fontSize: 12, color: '#aaa', marginBottom: 4 }}>
             Your mission hand ({f.missionHand.length})
           </div>
-          <div style={{ maxHeight: 240, overflowY: 'auto' }}>
+          {/* Full height, no inner scroll box: comparing missions meant scrolling
+              a 240px window up and down (player request, BGG). The leader
+              column beside it is sticky so it stays in view. */}
+          <div>
             {f.missionHand.length === 0 && (
               <div style={{ color: '#666', fontSize: 12, fontStyle: 'italic' }}>(no missions to assign)</div>
             )}
@@ -11616,8 +11619,9 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
           </div>
         </div>
 
-        {/* Leader pool */}
-        <div>
+        {/* Leader pool. Sticky (below the sticky toolbar) so the leaders and the
+            Confirm button stay beside whichever mission you clicked. */}
+        <div style={{ position: 'sticky', top: 56, alignSelf: 'start' }}>
           <div style={{ fontSize: 12, color: '#aaa', marginBottom: 4 }}>
             Your leader pool ({f.leaderPool.length})
           </div>
