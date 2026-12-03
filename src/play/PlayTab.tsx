@@ -8,7 +8,7 @@ import { UNIT_IMAGE, groupByType, groupTypeIds, getUnitStyle, setUnitStyle, next
 import { capturePageScreenshot, screenshotAutoCaptureSafe } from './screenshot';
 import { missionTargets, missionLeaderTargets, missionRevealIsPointless, missionPointlessReason } from '../engine/missionTargets';
 import { stepOnce as aiStepOnce, setCommandPolicyOverride } from './randomAI';
-import { buildV2GameLog, buildId } from './logFormat';
+import { buildV2GameLog, buildOnlineGameLog, buildId } from './logFormat';
 import { buildReadableLog, type LogVisibility, type ExportChatMessage } from './logExport';
 import { stampLogFrom } from '../engine/log';
 import { nextReportKind } from './reportQueue';
@@ -483,6 +483,8 @@ export type PlayTabOnlineMode = {
   submit: (action: RebellionAction) => Promise<void>;
   /** The game's chat, for the downloadable log (#796). */
   fetchChat?: () => Promise<ExportChatMessage[]>;
+  /** The finished game's complete stored state, for the log upload (#865). */
+  fetchFullLog?: () => Promise<string>;
   /** The server's game id: keys this game's private notes (#819). */
   gameId?: string;
 };
@@ -2366,6 +2368,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
 
       {showUploadLogs && (
         <UploadLogsDialog
+          online={online ? { gameId: online.gameId, finished: !!G.isGameOver, fetchFullLog: online.fetchFullLog } : undefined}
           onClose={() => setShowUploadLogs(false)}
         />
       )}
@@ -12742,6 +12745,11 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
   const otherSeat: Side | undefined = humanSide === 'Rebel' ? 'Empire' : humanSide === 'Empire' ? 'Rebel' : undefined;
   // Online the opponent may be a person.
   const aiSide = online && otherSeat && !G.aiSides?.includes(otherSeat) ? undefined : otherSeat;
+  // Reports are public, so an opponent could read one. In an unfinished game
+  // against a person, leave out everything that shows this seat's secrets (a
+  // Rebel's base, hands, face-down missions); the game id is enough to find the
+  // game on the server. functions/api/report.ts drops them too (#865).
+  const hideSecrets = !!online && !aiSide && !G.isGameOver;
 
   const buildReport = () => ({
     schema: 'rebellion-report-v1',
@@ -12774,11 +12782,12 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
     // Recorded so a bug triager never has to infer it from the outcome.
     humanSide,
     aiSide,
+    gameOver: !!G.isGameOver,
     canEncodeState: canEncode(G),
-    state: canEncode(G) ? JSON.parse(encode(G)) : null,
-    turnLog: G.turnLog,
+    state: !hideSecrets && canEncode(G) ? JSON.parse(encode(G)) : null,
+    turnLog: hideSecrets ? [] : G.turnLog,
     // Snapshot of pending fields (these don't round-trip but are useful for debugging)
-    pending: {
+    pending: hideSecrets ? null : {
       mission: G.pendingMission ?? null,
       combat: G.pendingCombat ?? null,
       choice: G.pendingChoice ?? null,
@@ -12786,7 +12795,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
     // Base64 PNG of the page at the moment the user opened the modal.
     // Vite endpoint writes this to disk + commits to repo so the GitHub
     // issue can embed it inline.
-    screenshotBase64: includeScreenshot ? screenshotBase64 : null,
+    screenshotBase64: includeScreenshot && !hideSecrets ? screenshotBase64 : null,
   });
 
   const [submitState, setSubmitState] = useState<{
@@ -12804,8 +12813,9 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
     const repo = 'johnchampaign/star-wars-rebellion'; // [VERIFY] repo name
     const title = description.split('\n')[0].slice(0, 80) || 'Problem report';
     const lines: string[] = [`**What happened**`, '', description];
-    lines.push('', '**State codec (paste-back snapshot):**', '```', stateCodec.slice(0, 1500), '```');
-    if (stateCodec.length > 1500) lines.push('_(state truncated — full state was saved locally if dev server ran)_');
+    if (hideSecrets) lines.push('', `Online game \`${online?.gameId ?? 'unknown'}\`, playing ${humanSide ?? 'unknown'}`);
+    else lines.push('', '**State codec (paste-back snapshot):**', '```', stateCodec.slice(0, 1500), '```');
+    if (!hideSecrets && stateCodec.length > 1500) lines.push('_(state truncated — full state was saved locally if dev server ran)_');
     const body = lines.join('\n').slice(0, 6000);
     const params = new URLSearchParams({ title, body, labels: 'bug,from-game' });
     return `https://github.com/${repo}/issues/new?${params.toString()}`;
@@ -12889,9 +12899,9 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
         </div>
 
         <p style={{ color: '#aaa', fontSize: 13, marginTop: 0 }}>
-          Bug, surprise behavior, confusing UX — anything you want flagged. The report
-          includes the current game state, the full turn log, and a snapshot of any
-          mid-resolution mission/combat state.
+          Bug, surprise behavior, confusing UX — anything you want flagged. {hideSecrets
+            ? 'Reports are public, so your opponent could read this one. To keep your secrets safe it sends only your description and the game id, with no game state, turn log or screenshot. Please don’t write anything here you don’t want your opponent to see.'
+            : 'The report includes the current game state, the full turn log, and a snapshot of any mid-resolution mission/combat state.'}
         </p>
 
         <label style={{ fontSize: 13, color: '#aaa', display: 'block', marginBottom: 4 }}>
@@ -12908,7 +12918,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
           placeholder="Example: I clicked 'Empire pass' during Command phase but it didn't change the current player. Expected the turn to pass back to Rebel."
         />
 
-        {screenshotBase64 && (
+        {screenshotBase64 && !hideSecrets && (
           <div style={{ marginTop: 12 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#aaa', cursor: 'pointer' }}>
               <input
@@ -12930,7 +12940,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
             )}
           </div>
         )}
-        {!screenshotBase64 && (
+        {!screenshotBase64 && !hideSecrets && (
           <div style={{ marginTop: 8, fontSize: 11, color: '#666', fontStyle: 'italic' }}>
             (Screenshot capture wasn&apos;t available — the report will still include the state.)
           </div>
@@ -12938,7 +12948,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
 
         <details style={{ marginTop: 16 }}>
           <summary style={{ cursor: 'pointer', color: '#aaa', fontSize: 12 }}>
-            Preview report payload ({G.turnLog.length} log entries, state codec {canEncode(G) ? 'OK' : 'mid-effect'})
+            Preview report payload {hideSecrets ? '(description and game id only)' : `(${G.turnLog.length} log entries, state codec ${canEncode(G) ? 'OK' : 'mid-effect'})`}
           </summary>
           <pre style={{
             background: '#0c0d10', padding: 10, marginTop: 6, borderRadius: 3,
@@ -12949,7 +12959,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
           </pre>
         </details>
 
-        <details style={{ marginTop: 8 }}>
+        {!hideSecrets && <details style={{ marginTop: 8 }}>
           <summary style={{ cursor: 'pointer', color: '#aaa', fontSize: 12 }}>State codec (paste back to share)</summary>
           <textarea
             value={stateCodec}
@@ -12957,7 +12967,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
             rows={4}
             style={{ ...inputStyle, width: '100%', fontFamily: 'monospace', fontSize: 10, marginTop: 6 }}
           />
-        </details>
+        </details>}
 
         {submitState.status !== 'idle' && (
           <div style={{
@@ -13608,7 +13618,13 @@ function SupplyPanel({ G, onClose }: { G: GameState; onClose: () => void }) {
   );
 }
 
-function UploadLogsDialog({ onClose }: { onClose: () => void }) {
+function UploadLogsDialog({ online, onClose }: {
+  /** Set while an online game is open. Its log lives on the server (this
+   *  browser only has this seat's half), so a finished one is fetched on
+   *  submit (#865). */
+  online?: { gameId?: string; finished: boolean; fetchFullLog?: () => Promise<string> };
+  onClose: () => void;
+}) {
   // Games we've already uploaded (by their unique encodedAt) — so we never
   // re-send them and the player isn't told a pile of logs were "redundant"
   // (player report #125).
@@ -13626,7 +13642,9 @@ function UploadLogsDialog({ onClose }: { onClose: () => void }) {
   const inProgressCodec = (() => {
     try { return localStorage.getItem(LS_CURRENT); } catch { return null; }
   })();
-  const recordCount = games.length + (inProgressCodec ? 1 : 0);
+  const onlineUploadId = online?.gameId ? `online:${online.gameId}` : null;
+  const sendOnline = !!(online?.finished && online.fetchFullLog && onlineUploadId && !uploadedIds.has(onlineUploadId));
+  const recordCount = games.length + (inProgressCodec ? 1 : 0) + (sendOnline ? 1 : 0);
 
   const [confirmed, setConfirmed] = useState(false);
   const [status, setStatus] = useState<
@@ -13697,8 +13715,18 @@ function UploadLogsDialog({ onClose }: { onClose: () => void }) {
       seenGameIds.add(g.gameId);
       return true;
     });
+    let onlineLog: ReturnType<typeof buildOnlineGameLog> | null = null;
+    if (sendOnline) {
+      try {
+        onlineLog = buildOnlineGameLog(await online!.fetchFullLog!(), online!.gameId!);
+      } catch (e) {
+        setStatus({ kind: 'error', message: `couldn't fetch the online game from the server (${e instanceof Error ? e.message : String(e)}). Please try again.` });
+        return;
+      }
+    }
     const payload = {
       games: [
+        ...(onlineLog ? [onlineLog] : []),
         ...uniqueGames.map(v2),
         ...(inProgressCodec ? [{
           encodedAt: new Date().toISOString(),
@@ -13738,6 +13766,7 @@ function UploadLogsDialog({ onClose }: { onClose: () => void }) {
       try {
         const next = new Set(uploadedIds);
         for (const g of games) next.add(g.encodedAt);
+        if (onlineLog && onlineUploadId && body.failed === 0) next.add(onlineUploadId);
         const remaining = allGames.filter((g) => !next.has(g.encodedAt));
         if (remaining.length > 0) localStorage.setItem(LS_HISTORY, JSON.stringify(remaining));
         else localStorage.removeItem(LS_HISTORY);
@@ -13776,9 +13805,20 @@ function UploadLogsDialog({ onClose }: { onClose: () => void }) {
                 improve the game's AI opponent.
               </b>
             </p>
+            {online && !online.finished && (
+              <p style={{ color: '#aab' }}>
+                This online game isn&apos;t included yet: it can be uploaded once it&apos;s over.
+              </p>
+            )}
+            {sendOnline && (
+              <p style={{ color: '#aab' }}>
+                This finished online game is included. Its log shows both players&apos; moves
+                and hidden cards, but no names, email addresses or chat.
+              </p>
+            )}
             <p style={{ marginBottom: 4 }}><b>What gets sent:</b></p>
             <ul style={{ marginTop: 0, paddingLeft: 22 }}>
-              <li>Every move made by you and by the AI — leader placements, mission reveals, mission rolls, combat outcomes, build choices.</li>
+              <li>Every move made by you and by your opponent — leader placements, mission reveals, mission rolls, combat outcomes, build choices.</li>
               <li>The full turn-by-turn game state, including hand contents, deck order, and dice rolls.</li>
               <li>The final winner and win reason for completed games.</li>
             </ul>

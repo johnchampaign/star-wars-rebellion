@@ -63,6 +63,8 @@ export function buildV2GameLog(codecStr: string, opts: {
   build?: string;
   ai?: Json;
   inProgress?: boolean;
+  /** Who played each side, when the caller knows (online games). */
+  players?: { Rebel: 'human' | 'ai'; Empire: 'human' | 'ai' };
 }): V2GameLog {
   const payload = JSON.parse(codecStr) as { state: Json & { turnLog?: LogEntry[] } };
   const { turnLog = [], ...finalState } = payload.state;
@@ -102,7 +104,8 @@ export function buildV2GameLog(codecStr: string, opts: {
     const s = (setup?.payload as { seed?: unknown } | undefined)?.seed;
     return typeof s === 'number' ? s : undefined;
   })();
-  const players = opts.humanSide === 'Rebel' ? { Rebel: 'human' as const, Empire: 'ai' as const }
+  const players = opts.players ? opts.players
+    : opts.humanSide === 'Rebel' ? { Rebel: 'human' as const, Empire: 'ai' as const }
     : opts.humanSide === 'Empire' ? { Rebel: 'ai' as const, Empire: 'human' as const }
     : undefined;
 
@@ -129,6 +132,20 @@ export function buildV2GameLog(codecStr: string, opts: {
     keyframes,
     final: finalState,
   };
+}
+
+/** A finished online game's stored state (GET /api/games/:id/full-log) as a v2
+ *  log. Nothing in it depends on who uploads or when, so both players' uploads
+ *  hash the same and the second is skipped as a duplicate. */
+export function buildOnlineGameLog(raw: string, gameId: string): V2GameLog {
+  const p = JSON.parse(raw) as { encodedAt?: string; state?: { aiSides?: string[] } };
+  const who = (side: 'Rebel' | 'Empire') => (p.state?.aiSides?.includes(side) ? 'ai' as const : 'human' as const);
+  return buildV2GameLog(raw, {
+    gameId,
+    source: 'online-game',
+    encodedAt: p.encodedAt ?? '',
+    players: { Rebel: who('Rebel'), Empire: who('Empire') },
+  });
 }
 
 /** The live build's git short SHA (injected by versionStamp; absent in dev). */

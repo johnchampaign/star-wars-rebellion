@@ -42,6 +42,13 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json() as Promise<ChatMessage[]>;
   }, [gameId, token]);
+  // The whole finished game, for the log upload (#865). The server refuses it
+  // until the game is over.
+  const fetchFullLog = useCallback(async () => {
+    const r = await fetch(`/api/games/${encodeURIComponent(gameId)}/full-log?t=${encodeURIComponent(token)}`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.text();
+  }, [gameId, token]);
   const [busy, setBusy] = useState(false);
   const [actErr, setActErr] = useState<string | null>(null);
   // Setup is concurrent, so the server keeps `yourTurn` true for BOTH seats
@@ -239,7 +246,7 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
             SUBMITS an action when it's your turn, so stray board-action clicks on
             the opponent's turn no-op silently instead of being server-rejected. */}
         <div>
-          <PlayTab online={{ view, you: you as Side | null, yourTurn, submit, fetchChat, gameId }} />
+          <PlayTab online={{ view, you: you as Side | null, yourTurn, submit, fetchChat, fetchFullLog, gameId }} />
         </div>
       </div>
 

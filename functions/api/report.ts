@@ -27,6 +27,8 @@ interface ReportBody {
   aiSide?: string;
   /** True for an online game; its opponent may be a person (no aiSide). */
   online?: boolean;
+  /** True once the game has ended (nothing left to hide). */
+  gameOver?: boolean;
   // AI-config attribution. Every one of these changes how the AI plays, and the
   // open report queue is almost entirely AI-behavior reports — without them a
   // triager cannot tell which AI produced the behavior being described.
@@ -65,6 +67,18 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
       error: 'server-not-configured',
       note: 'Cloudflare Pages env vars SWR_BUGREPORT_TOKEN / SWR_BUGREPORT_REPO are not set.',
     }, 500);
+  }
+
+  // Issues are public. In an unfinished online game against a person, the
+  // reporter's own view (base, hands, face-down missions) would tell their
+  // opponent everything, so keep only the description and labels. The dialog
+  // leaves these out itself; this covers pages loaded before it did (#865).
+  const hidden = body.online === true && !body.aiSide && body.gameOver !== true;
+  if (hidden) {
+    body.state = undefined;
+    body.pending = undefined;
+    body.turnLog = undefined;
+    body.screenshotBase64 = undefined;
   }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -128,7 +142,8 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
     `- gameId: \`${body.gameId || 'unknown'}\`\n` +
     `- AI config: ${aiConfigLine(body)}\n` +
     `- timestamp: \`${body.timestamp || ''}\`\n` +
-    `- server-stamp: \`${stamp}\``
+    `- server-stamp: \`${stamp}\`` +
+    (hidden ? '\n- state, log and screenshot left out: unfinished online game against a person' : '')
   );
   if (body.turnLog?.length) {
     const tail = body.turnLog.slice(-30).map((e) =>

@@ -24,7 +24,7 @@ check('a "My notes" panel is rendered in the game view', /<PlayerNotes storageKe
 check('it says the notes are private to this device', /kept only on this device, your opponent never sees them/.test(play));
 check('online notes are keyed by the server\'s game id', /`\$\{LS_NOTES_PREFIX\}online:\$\{online\.gameId\}`/.test(play));
 check('single-player notes are keyed by the local game id', /localStorage\.getItem\(LS_GAME_ID\); return id \? `\$\{LS_NOTES_PREFIX\}\$\{id\}`/.test(play));
-check('the online page passes its game id in', /submit, fetchChat, gameId \}\}/.test(online));
+check('the online page passes its game id in', /submit, fetchChat,( \w+,)* gameId \}\}/.test(online));
 check('saving goes through the storage-full guard', /if \(text\) ok = lsSetMakingRoom\(storageKey, text\)/.test(play));
 
 console.log('[ notes never leave the device ]');
