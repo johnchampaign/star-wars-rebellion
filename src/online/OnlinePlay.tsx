@@ -51,6 +51,8 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
   }, [gameId, token]);
   const [busy, setBusy] = useState(false);
   const [actErr, setActErr] = useState<string | null>(null);
+  // Forfeit (#874) is two clicks: the first only arms the confirmation.
+  const [confirmForfeit, setConfirmForfeit] = useState(false);
   // Setup is concurrent, so the server keeps `yourTurn` true for BOTH seats
   // until setup ends (that is what keeps setup undo alive, #736). Once your own
   // forces are placed, though, "Your turn" reads as "there is still something
@@ -98,7 +100,7 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
     if (yourTurn || gameOver) setOppAbandoned(false);
   }, [yourTurn, gameOver]);
 
-  async function abandonAction(kind: 'takeover' | 'claim') {
+  async function abandonAction(kind: 'takeover' | 'claim' | 'forfeit') {
     setBusy(true); setActErr(null);
     try {
       const r = await fetch(`/api/games/${encodeURIComponent(gameId)}/${kind}?t=${encodeURIComponent(token)}`, { method: 'POST' });
@@ -184,8 +186,27 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
       )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2 style={{ margin: '8px 0' }}>Online game <span style={{ color: '#8a7', fontSize: 14 }}>(preview)</span></h2>
-        <button onClick={() => void refresh()} className="tab-button">Refresh</button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {!gameOver && (you === 'Rebel' || you === 'Empire') && !confirmForfeit && (
+            <button onClick={() => { setActErr(null); setConfirmForfeit(true); }} className="tab-button"
+              title="Concede this game to your opponent">Forfeit game</button>
+          )}
+          <button onClick={() => void refresh()} className="tab-button">Refresh</button>
+        </div>
       </div>
+
+      {confirmForfeit && !gameOver && (
+        <div style={{ ...card, borderColor: '#a55', background: '#2a1c1c' }}>
+          <div style={{ fontWeight: 600, marginBottom: 6 }}>Forfeit this game?</div>
+          <div style={{ color: '#aab', fontSize: 13, marginBottom: 10 }}>
+            The game ends right away and your opponent ({you === 'Rebel' ? 'Empire' : 'Rebel'}) is recorded as the winner. This can't be undone.
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button disabled={busy} onClick={() => void abandonAction('forfeit').then(() => setConfirmForfeit(false))}>Yes, forfeit</button>
+            <button disabled={busy} onClick={() => setConfirmForfeit(false)}>Keep playing</button>
+          </div>
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', margin: '12px 0' }}>
         <div style={{ ...card, flex: 1, minWidth: 0, margin: 0 }}>

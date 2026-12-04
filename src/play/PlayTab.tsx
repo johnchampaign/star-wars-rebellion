@@ -16967,6 +16967,8 @@ function GameOverModal({
         return 'The Rebellion survived long enough — the reputation marker reached the time marker, so the Rebels win.';
       case 'max-rounds-reached':
         return 'The game reached its final round.';
+      case 'resignation':
+        return winner ? `The ${winner === 'Rebel' ? 'Empire' : 'Rebellion'} conceded the game.` : 'The game was conceded.';
       default:
         return winReason ? `Game ended: ${winReason}.` : 'The game has ended.';
     }

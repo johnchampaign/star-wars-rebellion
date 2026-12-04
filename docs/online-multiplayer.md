@@ -39,6 +39,7 @@ functions/            Cloudflare Pages Functions (the server)
   api/games/[id]/legal.ts        GET legal actions for the caller's seat
   api/games/[id]/takeover.ts     POST: hand an abandoned seat to the AI / reclaim
   api/games/[id]/claim.ts        POST: claim victory over an abandoned opponent
+  api/games/[id]/forfeit.ts      POST: concede; the other seat wins at once (#874)
   api/games/[id]/report.ts       POST a bug report scoped to the game
 
 src/online/           online-only UI

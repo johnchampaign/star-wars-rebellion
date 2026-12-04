@@ -31,6 +31,7 @@ import { rebellionAdapter } from '../../src/adapter/rebellionAdapter';
 import { makeRebellionCodec } from '../../src/adapter/codec';
 import { buildCatalog, createGame, rebuildMissionDeck, type DataBundle } from '../../src/engine/setup';
 import { stampLogFrom } from '../../src/engine/log';
+import { resignGame } from '../../src/engine/phases';
 import { stepOnce } from '../../src/play/randomAI';
 
 const HUB = 'https://games-hub-5vo.pages.dev';
@@ -855,6 +856,12 @@ export function claimVictory(store: SnapshotStore, codec: Codec<GameState>, game
     s.winReason = 'Opponent abandoned the game';
     return true;
   });
+}
+
+/** `loser` concedes (#874): the game ends as a win for the other seat, logged
+ *  as a resignation like the hotseat AI's (#677). */
+export function forfeitGame(store: SnapshotStore, codec: Codec<GameState>, gameId: string, loser: Side): Promise<boolean> {
+  return mutateStored(store, codec, gameId, (s) => resignGame(s, loser, ['forfeit']).ok);
 }
 
 /** Online per-seat mission-set choice (RoE p.2). A human seat picks its own set

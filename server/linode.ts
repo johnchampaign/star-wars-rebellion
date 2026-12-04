@@ -19,6 +19,7 @@ import * as games from '../functions/api/games/index';
 import * as game from '../functions/api/games/[id]/index';
 import * as chat from '../functions/api/games/[id]/chat';
 import * as claim from '../functions/api/games/[id]/claim';
+import * as forfeit from '../functions/api/games/[id]/forfeit';
 import * as fullLog from '../functions/api/games/[id]/full-log';
 import * as legal from '../functions/api/games/[id]/legal';
 import * as missionSet from '../functions/api/games/[id]/mission-set';
@@ -38,6 +39,7 @@ const ROUTES = [
   [/^\/api\/games\/([^/]+)$/, game],
   [/^\/api\/games\/([^/]+)\/chat$/, chat],
   [/^\/api\/games\/([^/]+)\/claim$/, claim],
+  [/^\/api\/games\/([^/]+)\/forfeit$/, forfeit],
   [/^\/api\/games\/([^/]+)\/full-log$/, fullLog],
   [/^\/api\/games\/([^/]+)\/legal$/, legal],
   [/^\/api\/games\/([^/]+)\/mission-set$/, missionSet],
