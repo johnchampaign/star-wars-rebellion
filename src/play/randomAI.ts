@@ -6428,12 +6428,23 @@ function stepOnceInner(G: GameState, side: Side): boolean {
     return phases.resolveSupportOfMonCalamariPick(G, wantCruiser ? 'cruiser' : 'loyalty').ok;
   }
   if (G.pendingChoice && G.pendingChoice.kind === 'MisdirectionPick' && G.pendingChoice.side === side) {
-    // AI: protect the highest-value Rebel leader.
+    // AI: protect a leader whose mission is still face down. The card only
+    // stops pool leaders from OPPOSING, and only attempts can be opposed, so a
+    // leader already on the board (mission done) or in the pool gains nothing.
+    // Player report #876: the AI protected Obi-Wan, already on the board,
+    // while Leia's Daring Rescue was still to come. Raw leader value is only
+    // the tie-break.
     const c = G.pendingChoice;
+    const pendingTier = (lid: string): number => {
+      const am = G.rebel.leadersOnMissions.find((m) => m.leaderIds.includes(lid));
+      if (!am) return 0;
+      return G.catalog.missions[am.missionId]?.isAttempt ? 2 : 1;
+    };
     let best = c.candidates[0]; let bestV = -1;
     for (const lid of c.candidates) {
       const l = G.catalog.leaders[lid];
-      const v = l ? (l.skills.diplomacy + l.skills.intel + l.skills.specOps + l.skills.logistics + l.tacticValues.space + l.tacticValues.ground) : 0;
+      const v = pendingTier(lid) * 1000
+        + (l ? (l.skills.diplomacy + l.skills.intel + l.skills.specOps + l.skills.logistics + l.tacticValues.space + l.tacticValues.ground) : 0);
       if (v > bestV) { best = lid; bestV = v; }
     }
     return phases.resolveMisdirectionPick(G, best).ok;

@@ -421,6 +421,15 @@ export function missionTargets(G: GameState, _side: Side, missionId: string): Ta
   return { systemIds, permissive: false, note: noteParts.join(' + ') + '.' };
 }
 
+/** Misdirection (#876): is some OTHER Rebel attempt still face down this
+ *  round? Only those leaders can still be opposed, so only they are worth
+ *  protecting. Misdirection's own card is excluded (it is the one revealing). */
+export function misdirectionHasProtectee(G: GameState): boolean {
+  return G.rebel.leadersOnMissions.some((m) =>
+    m.missionId !== 'misdirection' && m.leaderIds.length > 0
+    && !!G.catalog.missions[m.missionId]?.isAttempt);
+}
+
 // ============================================================================
 // Pointless-effect evaluation
 // ============================================================================
@@ -474,7 +483,12 @@ export function missionRevealIsPointless(
       // while the Empire pool was empty). Mirror of draw-them-out above.
       // The pool only refills at Refresh or via specific recruit/False Orders
       // events, so empty at reveal time means empty for the opposition check.
-      return side === 'Rebel' && (G.empire.leaderPool?.length ?? 0) === 0;
+      // It also does nothing when no other Rebel attempt is still face down
+      // this round: only attempts can be opposed, and a leader whose mission
+      // is already done can't be opposed again (#876).
+      if (side !== 'Rebel') return false;
+      if ((G.empire.leaderPool?.length ?? 0) === 0) return true;
+      return !misdirectionHasProtectee(G);
     case 'single-reactor-ignition': {
       // Resolves on the Empire's own Death Star (so the Empire already occupies
       // the system and the base would have auto-revealed). It only does
@@ -717,7 +731,9 @@ export function missionPointlessReason(
     case 'imperial-propaganda': return `no system in ${sName}'s region has Rebel loyalty to remove`;
     case 'prepare-for-battle': return 'you have no discarded advanced tactic cards to return yet';
     case 'draw-them-out': return 'the Rebel leader pool is empty, so there is no leader to place';
-    case 'misdirection': return 'the Imperial leader pool is empty, so there is no one for it to stop';
+    case 'misdirection': return (G.empire.leaderPool?.length ?? 0) === 0
+      ? 'the Imperial leader pool is empty, so there is no one for it to stop'
+      : 'you have no other attempt missions waiting to be revealed this round, so there is no leader for it to protect';
     case 'single-reactor-ignition': return `there are no Rebel ground units or target markers at ${sName}`;
     case 'hidden-fleet': return baseCargo(true);
     case 'behind-enemy-lines': return baseCargo(false);
