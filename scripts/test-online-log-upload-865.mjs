@@ -95,14 +95,39 @@ const send = async (extra) => {
   check('finished vs a person: full report', o.all.includes('SECRETBASE') && o.shot);
   const ai = await send({ aiSide: 'Empire' });
   check('vs the AI: full report', ai.all.includes('SECRETBASE') && ai.shot);
+  const taken = await send({ aiSide: 'Empire', vsPerson: true });
+  check('a person whose seat the AI took over: no secrets, no screenshot', !taken.all.includes('SECRETBASE') && !taken.shot);
+  const takenOver = await send({ aiSide: 'Empire', vsPerson: true, gameOver: true });
+  check('…and the full report once that game ends', takenOver.all.includes('SECRETBASE') && takenOver.shot);
   const local = await send({ online: false, aiSide: 'Empire' });
   check('local game: full report', local.all.includes('SECRETBASE') && local.shot);
 }
 globalThis.fetch = realFetch;
 
+console.log('[ takeover marker ]');
+{
+  const { setSeatAI, reclaimSeat } = await import('../functions/_lib/gameServer.ts');
+  const { redactStateForViewer } = await import('../src/adapter/redact.ts');
+  const run = async (aiSides, fn) => {
+    const G = createGame(data, { seed: 13, autoSetupUnits: false });
+    G.aiSides = aiSides;
+    let row = { turn: 1, state: 'v1:' + codec.encode(G) };
+    const store = { getLatest: async () => row, putSnapshot: async (_i, r) => { row = r; } };
+    await fn(store);
+    return codec.decode(row.state.replace(/^v\d+:/, ''));
+  };
+  const t = await run(undefined, (s) => setSeatAI(s, codec, 'g', 'Empire'));
+  check('taking over a person\'s seat marks the game', t.aiTakeovers?.join() === 'Empire' && t.aiSides?.join() === 'Empire', JSON.stringify(t.aiTakeovers));
+  check('the other player\'s view carries the mark', redactStateForViewer(t, 'Rebel').aiTakeovers?.join() === 'Empire');
+  const back = await run(undefined, async (s) => { await setSeatAI(s, codec, 'g', 'Empire'); await reclaimSeat(s, codec, 'g', 'Empire'); });
+  check('the mark stays when they come back', back.aiTakeovers?.join() === 'Empire' && !back.aiSides?.length);
+  const ai = await run(['Empire'], (s) => setSeatAI(s, codec, 'g', 'Empire'));
+  check('a game that started against the AI is not marked', !ai.aiTakeovers?.length);
+}
+
 console.log('[ dialogs ]');
 const src = readFileSync(join(ROOT, 'src/play/PlayTab.tsx'), 'utf8');
-check('report dialog hides only unfinished games against a person', /const hideSecrets = !!online && !aiSide && !G\.isGameOver;/.test(src));
+check('report dialog hides only unfinished games against a person', /const vsPerson = !!online && \(!aiSide \|\| !!G\.aiTakeovers\?\.length\);\s+const hideSecrets = vsPerson && !G\.isGameOver;/.test(src) && /\n    vsPerson,\n/.test(src));
 for (const f of ['state: !hideSecrets', 'turnLog: hideSecrets ? \\[\\]', 'pending: hideSecrets \\? null', 'includeScreenshot && !hideSecrets'.replace(/&/g, '&')]) {
   check(`payload guard: ${f.replace(/\\/g, '')}`, src.includes(f.replace(/\\/g, '')));
 }

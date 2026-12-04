@@ -12756,10 +12756,12 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
   // Online the opponent may be a person.
   const aiSide = online && otherSeat && !G.aiSides?.includes(otherSeat) ? undefined : otherSeat;
   // Reports are public, so an opponent could read one. In an unfinished game
-  // against a person, leave out everything that shows this seat's secrets (a
+  // against a person (even one whose seat the AI holds for now: they can come
+  // back), leave out everything that shows this seat's secrets (a
   // Rebel's base, hands, face-down missions); the game id is enough to find the
   // game on the server. functions/api/report.ts drops them too (#865).
-  const hideSecrets = !!online && !aiSide && !G.isGameOver;
+  const vsPerson = !!online && (!aiSide || !!G.aiTakeovers?.length);
+  const hideSecrets = vsPerson && !G.isGameOver;
 
   const buildReport = () => ({
     schema: 'rebellion-report-v1',
@@ -12793,6 +12795,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
     humanSide,
     aiSide,
     gameOver: !!G.isGameOver,
+    vsPerson,
     canEncodeState: canEncode(G),
     state: !hideSecrets && canEncode(G) ? JSON.parse(encode(G)) : null,
     turnLog: hideSecrets ? [] : G.turnLog,

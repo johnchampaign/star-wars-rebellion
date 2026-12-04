@@ -204,6 +204,21 @@ const CORUSCANT_DEPLOY: boolean = (() => {
   } catch { /* browser: no process */ }
   return true;
 })();
+/** SWR_CORUSCANT_GUARD (#871): while a Rebel force stands on or next to Coruscant
+ *  and fewer than 3 Imperial ground units hold it, new ground units deploy there
+ *  first. The deploy picker had no term for this: SWR_DEFEND_CORUSCANT prices
+ *  ACTIVATIONS and SWR_CORUSCANT_DEPLOY only wakes once the Rebels hold the
+ *  planet. The reporter put 8 units next door to a one-stormtrooper capital and
+ *  watched 7 new ground units land elsewhere. Inert while no Rebel unit that can
+ *  move is in reach. SWR_CORUSCANT_GUARD=0 is the counterfactual. */
+const CORUSCANT_GUARD: boolean = (() => {
+  try {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    if (proc?.env?.SWR_CORUSCANT_GUARD === '0') return false;
+  } catch { /* browser: no process */ }
+  return true;
+})();
+const CORUSCANT_GUARD_MIN = 3;
 /** Loyalty a single success adds in the target system, for the missions that
  *  gain it THERE (Fear Will Keep Them in Line gains it elsewhere in the region). */
 const EMPIRE_LOYALTY_GAIN: Record<string, number> = {
@@ -2061,6 +2076,22 @@ function coruscantReliefTerm(G: GameState, targetSysId: SystemId): number {
   const base = Math.max(0, 4 - d) * 8;
   const known = (G.rebel.scoredObjectives ?? []).some((o) => o.objectiveId === 'heart-of-the-empire-2');
   return known ? base * 1.5 : base;
+}
+
+/** SWR_CORUSCANT_GUARD: the deploy bonus for putting `typeId` on Coruscant. Large
+ *  enough to beat the transport-capacity score, and 0 once 3 ground units hold
+ *  the planet. Only mobile ground units count on the Imperial side (a garrison)
+ *  and only mobile units on the Rebel side (a structure cannot attack). */
+export function coruscantGuardDeployTerm(G: GameState, sysId: string, typeId: string): number {
+  if (!CORUSCANT_GUARD || sysId !== CORUSCANT) return 0;
+  const mobile = (tid: string) => G.catalog.unitTypes[tid]?.class !== 'structure';
+  const ground = (tid: string) => G.catalog.unitTypes[tid]?.theater === 'ground' && mobile(tid);
+  if (!ground(typeId)) return 0;
+  const threatened = [CORUSCANT, ...(G.catalog.adjacency[CORUSCANT] ?? [])].some((sid) =>
+    (G.map.systems[sid]?.units ?? []).some((u) => u.side === 'Rebel' && mobile(u.typeId)));
+  if (!threatened) return 0;
+  const garrison = (G.map.systems[CORUSCANT]?.units ?? []).filter((u) => u.side === 'Empire' && ground(u.typeId)).length;
+  return garrison < CORUSCANT_GUARD_MIN ? 100 : 0;
 }
 
 /** SWR_FEAR_REGION=0 restores the old Fear Will Keep Them in Line scoring (by
@@ -5450,7 +5481,7 @@ function stepOnceInner(G: GameState, side: Side): boolean {
     // ground (ATAT) and capital ships (SD/SSD) toward base-adjacent systems
     // with transport, per the Empire's massing doctrine. Env-gated; 0 when off.
     const bestDeploy = argmaxTie(G, c.candidates, (sysId) => sysId, (sysId) => scoreSystem(sysId)
-      + (side === 'Empire' ? deployProximityScore(G, sysId, c.typeId) : 0));
+      + (side === 'Empire' ? deployProximityScore(G, sysId, c.typeId) + coruscantGuardDeployTerm(G, sysId, c.typeId) : 0));
     return phases.resolveDeployUnitPick(G, bestDeploy?.item ?? c.candidates[0]).ok;
   }
   // Plant False Lead: AI Rebel buries all taken probe cards on the bottom of

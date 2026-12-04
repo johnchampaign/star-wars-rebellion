@@ -162,11 +162,11 @@ function rand(): number { return _rng ? _rng() : Math.random(); }
 // is itself a signal that something is wrong — watch them in benches.
 // `noiseRescues` counts the subset the measured noise floor caught that the
 // fixed constants would have let pass through.
-export const mctsStats = { decisions: 0, pulls: 0, ms: 0, disagreements: 0, passRescues: 0, keepPlaying: 0, revealRescues: 0, noiseRescues: 0 };
+export const mctsStats = { decisions: 0, pulls: 0, ms: 0, disagreements: 0, passRescues: 0, keepPlaying: 0, revealRescues: 0, noiseRescues: 0, recheckRescues: 0 };
 export function resetMctsStats(): void {
   mctsStats.decisions = 0; mctsStats.pulls = 0; mctsStats.ms = 0; mctsStats.disagreements = 0;
   mctsStats.passRescues = 0; mctsStats.keepPlaying = 0; mctsStats.revealRescues = 0;
-  mctsStats.noiseRescues = 0;
+  mctsStats.noiseRescues = 0; mctsStats.recheckRescues = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -528,6 +528,72 @@ export function commitMctsCommand(G: GameState, side: Side, res: MctsSearchResul
   return committed;
 }
 
+/** PASS RECHECK (#861). The Rebel searches ONE world (it knows its own base),
+ *  and the search clone inherits the live game's dice, so every pull of an arm
+ *  is the same rollout: n pulls, one sample, a measured SE of exactly 0. Pass
+ *  can then "beat" every committed mission on a single unlucky roll. Reseeding
+ *  EVERY search (SWR_MCTS_RESEED) cured that but touched every Rebel decision
+ *  and cost 5.8 points of win rate over 260 games. This touches one decision
+ *  only: the search is about to PASS while a mission can still be revealed.
+ *  Then pass and each reveal are replayed with dice that vary by rollout index
+ *  (the k-th rollout of every arm shares its dice), and the reveal margin rule
+ *  (gap >= max(SWR_MCTS_REVEAL_MARGIN, z x SE)) is applied to those means.
+ *  Pass survives only if it still clears the bar. */
+const PASS_RECHECK_DEFAULT = 1;
+interface PassRecheck {
+  pick: ReturnType<typeof bestCommandAction>[number] | null;
+  passMean: number; bestMean: number; eff: number; pulls: number;
+}
+function passRecheck(
+  G: GameState, side: Side, world: SystemId, pidBySystem: Map<string, string>,
+  passAction: ReturnType<typeof bestCommandAction>[number],
+  reveals: ReturnType<typeof bestCommandAction>, conf: MctsConfig, refWeight: number,
+): PassRecheck | null {
+  if (reveals.length === 0) return null;
+  const t0 = Date.now();
+  // The best few reveals only (the search's order): about one more search's
+  // worth of rollouts in all, yet enough per arm to tell pass from a reveal.
+  const rows = [passAction, ...reveals.slice(0, 3)].map((a) => ({ a, n: 0, sum: 0, vals: [] as number[], dead: false }));
+  const per = Math.max(4, envInt('SWR_PASS_RECHECK_N', 16));
+  let pulls = 0;
+  for (let k = 0; k < per; k++) {
+    // Whole rounds only, so every arm is judged on the same dice.
+    if (Date.now() - t0 > conf.msCap) break;
+    for (const x of rows) {
+      if (x.dead) continue;
+      const c = cloneState(G);
+      determinize(c, world, pidBySystem);
+      c.rng = { state: (Math.imul((G.rng.state ^ 0x9e3779b9) >>> 0, 2654435761) + Math.imul(k + 1, 0x85ebca6b)) >>> 0 };
+      let ok = false;
+      searching = true;
+      try {
+        ok = x.a.kind === 'pass' ? phases.pass(c, side).ok : tryCommandAction(c, side, x.a);
+        if (ok) rollout(c, conf.horizonRounds);
+      } catch {
+        ok = false;
+      } finally {
+        searching = false;
+      }
+      if (!ok) { x.dead = true; continue; }
+      const lv = leafValue(c, side, refWeight);
+      x.n++; x.sum += lv; x.vals.push(lv); pulls++;
+    }
+  }
+  const pass = rows[0];
+  const alive = rows.slice(1).filter((x) => !x.dead && x.n > 1);
+  if (pass.dead || pass.n < 2 || alive.length === 0) return null;
+  alive.sort((x, y) => y.sum / y.n - x.sum / x.n);
+  const best = alive[0];
+  // The arms share dice by index, so the SE is that of the PAIRED difference.
+  const passMean = pass.sum / pass.n, bestMean = best.sum / best.n;
+  const n = Math.min(pass.n, best.n);
+  const diffs = Array.from({ length: n }, (_, k) => pass.vals[k] - best.vals[k]);
+  const dm = diffs.reduce((p, d) => p + d, 0) / n;
+  const se = Math.sqrt(diffs.reduce((p, d) => p + (d - dm) ** 2, 0) / (n - 1) / n);
+  const eff = Math.max(envInt('SWR_MCTS_REVEAL_MARGIN', 15) / 100, envInt('SWR_MCTS_PASS_Z', 300) / 100 * se);
+  return { pick: passMean - bestMean < eff ? best.a : null, passMean, bestMean, eff, pulls };
+}
+
 /** SEARCH ONLY — no mutation of G beyond none (rollouts run on clones).
  *  Returns null when this isn't a searchable spot / nothing legal. */
 export function searchMctsCommand(G: GameState, side: Side, cfg?: Partial<MctsConfig>): MctsSearchResult | null {
@@ -865,6 +931,17 @@ export function searchMctsCommand(G: GameState, side: Side, cfg?: Partial<MctsCo
     }
   }
 
+  // PASS RECHECK (#861). See SWR_PASS_RECHECK above passRecheck().
+  let recheck: PassRecheck | null = null;
+  if (chosen.kind === 'pass' && side === 'Rebel' && worlds.length === 1 && envInt('SWR_PASS_RECHECK', PASS_RECHECK_DEFAULT) === 1) {
+    recheck = passRecheck(G, side, worlds[0], pidBySystem, chosen,
+      alive.map((x) => x.a).filter((x) => x.kind === 'reveal'), conf, refWeight);
+    if (recheck?.pick) {
+      chosen = recheck.pick;
+      mctsStats.recheckRescues++;
+    }
+  }
+
   mctsStats.decisions++;
   mctsStats.pulls += pulls;
   mctsStats.ms += Date.now() - t0;
@@ -895,6 +972,7 @@ export function searchMctsCommand(G: GameState, side: Side, cfg?: Partial<MctsCo
         ...(priors ? { rankerPrior: r3(priors[candidates.indexOf(chosen)] ?? 0), rankerTop: priors.indexOf(Math.max(...priors)) === candidates.indexOf(chosen) } : {}),
         ...(passGuard ? { passGuard: { gap: r3(passGuard.gap), se: r3(passGuard.se), eff: r3(passGuard.eff) } } : {}),
         ...(sat ? { saturated: true } : {}),
+        ...(recheck ? { passRecheck: { pass: r3(recheck.passMean), best: r3(recheck.bestMean), eff: r3(recheck.eff), pulls: recheck.pulls, kept: !recheck.pick } } : {}),
       },
     },
   };

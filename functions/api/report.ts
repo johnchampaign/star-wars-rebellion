@@ -29,6 +29,8 @@ interface ReportBody {
   online?: boolean;
   /** True once the game has ended (nothing left to hide). */
   gameOver?: boolean;
+  /** Online against a person, including one whose seat the AI holds for now. */
+  vsPerson?: boolean;
   // AI-config attribution. Every one of these changes how the AI plays, and the
   // open report queue is almost entirely AI-behavior reports — without them a
   // triager cannot tell which AI produced the behavior being described.
@@ -73,7 +75,7 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
   // reporter's own view (base, hands, face-down missions) would tell their
   // opponent everything, so keep only the description and labels. The dialog
   // leaves these out itself; this covers pages loaded before it did (#865).
-  const hidden = body.online === true && !body.aiSide && body.gameOver !== true;
+  const hidden = body.online === true && body.gameOver !== true && (!body.aiSide || body.vsPerson === true);
   if (hidden) {
     body.state = undefined;
     body.pending = undefined;

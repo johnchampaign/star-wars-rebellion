@@ -831,6 +831,8 @@ async function mutateStored(
 export function setSeatAI(store: SnapshotStore, codec: Codec<GameState>, gameId: string, side: Side): Promise<boolean> {
   return mutateStored(store, codec, gameId, (s) => {
     const set = new Set<Side>(s.aiSides ?? []);
+    // A person's seat (not one the AI has held since creation): remember that.
+    if (!set.has(side)) s.aiTakeovers = [...new Set<Side>([...(s.aiTakeovers ?? []), side])];
     set.add(side);
     s.aiSides = [...set];
     runServerAI(s);
