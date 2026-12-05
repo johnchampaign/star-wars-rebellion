@@ -13649,7 +13649,11 @@ function UploadLogsDialog({ online, onClose }: {
       return raw ? (JSON.parse(raw) as Array<{ encodedAt: string; winner?: string; winReason?: string; codec: string; humanSide?: string; gameId?: string; empirePlanner?: boolean; huntOccupy?: boolean; sabotageClear?: boolean; missionOdds?: boolean; buildYield?: boolean; mctsPolicy?: boolean; mctsRebel?: boolean; build?: string }>) : [];
     } catch { return []; }
   })();
-  const games = allGames.filter((g) => !uploadedIds.has(g.encodedAt));
+  // A finished game is also remembered by its gameId (`game:<id>`): each later
+  // save of it used to re-archive it under a fresh encodedAt, which this filter
+  // didn't recognise, so the next upload sent it a second time (#879).
+  const games = allGames.filter((g) => !uploadedIds.has(g.encodedAt)
+    && !(g.gameId && uploadedIds.has(`game:${g.gameId}`)));
   // Also offer to include the in-progress game (the current save) if it
   // exists, so a player who hasn't finished a game can still contribute.
   const inProgressCodec = (() => {
@@ -13778,9 +13782,9 @@ function UploadLogsDialog({ online, onClose }: {
       // storage full so the in-progress save stopped updating (#784).
       try {
         const next = new Set(uploadedIds);
-        for (const g of games) next.add(g.encodedAt);
+        for (const g of games) { next.add(g.encodedAt); if (g.gameId) next.add(`game:${g.gameId}`); }
         if (onlineLog && onlineUploadId && body.failed === 0) next.add(onlineUploadId);
-        const remaining = allGames.filter((g) => !next.has(g.encodedAt));
+        const remaining = allGames.filter((g) => !next.has(g.encodedAt) && !(g.gameId && next.has(`game:${g.gameId}`)));
         if (remaining.length > 0) localStorage.setItem(LS_HISTORY, JSON.stringify(remaining));
         else localStorage.removeItem(LS_HISTORY);
         lsSetMakingRoom(LS_UPLOADED, JSON.stringify([...next]));
@@ -17331,6 +17335,11 @@ function archiveCompletedGame(G: GameState): void {
     // different bytes, landing the one game in logs/ twice (user report:
     // "it's uploading logs twice"). Dedupe by gameId, keeping this FRESHEST
     // snapshot (post-game state is more settled — report queues drained).
+    // Already uploaded: a later save of the same finished game (closing the
+    // game-over window, filing a report) must not put it back in the archive
+    // under a new timestamp — the next upload then sent it again and reported
+    // one game as two (#879).
+    if (gameId && readUploadedIds().has(`game:${gameId}`)) return;
     const dupIdx = gameId ? history.findIndex((h) => h.gameId === gameId) : -1;
     if (dupIdx >= 0) history.splice(dupIdx, 1);
     // Games already uploaded have no further reader here — don't let them hold

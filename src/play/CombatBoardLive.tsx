@@ -1341,6 +1341,23 @@ function AttackerTacticsPanel({ G, choice, onPersist }: {
   // retreat this round. Only space combat surfaces it (hand is theater-filtered).
   const noEscape = choice.hand.find((cid) => cid.includes('no-escape')) ?? null;
   const [useCF, setUseCF] = useState(false);
+  // Concentrate Fire: "Reroll up to 2 of your dice" — the player picks which
+  // (#877), by position in choice.dice. Special results aren't offered: one may
+  // already have been spent to draw a card. Ticking the card pre-picks the
+  // first two blanks, which is what the card did before the dice were pickable.
+  const rerollable = (i: number) => choice.dice[i]?.face !== 'special';
+  const anyRerollable = choice.dice.some((_, i) => rerollable(i));
+  const [cfDice, setCfDice] = useState<number[]>([]);
+  const toggleCF = (on: boolean) => {
+    setUseCF(on);
+    setCfDice(on
+      ? choice.dice.map((d, i) => (d.face === 'blank' ? i : -1)).filter((i) => i >= 0).slice(0, 2)
+      : []);
+  };
+  const toggleCfDie = (i: number) => {
+    setCfDice((prev) => prev.includes(i) ? prev.filter((x) => x !== i)
+      : prev.length >= 2 ? prev : [...prev, i]);
+  };
   const [useNE, setUseNE] = useState(false);
   // Selection is by POSITION in `damageBoosts`, not by card id: a hand can hold
   // two copies of the same card (Critical Hit is copies:2), and keying the set
@@ -1355,8 +1372,12 @@ function AttackerTacticsPanel({ G, choice, onPersist }: {
   // `skip` forces an empty play — the Skip button can't rely on setState-then-
   // submit, because submit would still close over the pre-reset selection.
   const submit = (skip = false) => {
+    // Drop any pick that no longer names a rerollable die (the panel can stay
+    // mounted across attacks, and the roll under it changes).
+    const dicePick = !skip && useCF ? cfDice.filter((i) => i < choice.dice.length && rerollable(i)) : [];
     const r = combat.resolveCombatAttackerTactics(G, {
-      concentrateFireCardId: !skip && useCF ? cf : null,
+      concentrateFireCardId: dicePick.length > 0 ? cf : null,
+      concentrateFireDice: dicePick.length > 0 ? dicePick : undefined,
       damageBoostCardIds: skip ? []
         : Array.from(picked).sort((a, b) => a - b).map((i) => damageBoosts[i]),
       noEscapeCardId: !skip && useNE ? noEscape : null,
@@ -1374,9 +1395,39 @@ function AttackerTacticsPanel({ G, choice, onPersist }: {
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         {cf && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-            <input type="checkbox" checked={useCF} disabled={blanks === 0} onChange={(e) => setUseCF(e.target.checked)} />
-            <CardHover G={G} cardId={cf}>{label(cf)}</CardHover> (reroll ≤2 blanks)
+            <input type="checkbox" checked={useCF} disabled={!anyRerollable} onChange={(e) => toggleCF(e.target.checked)} />
+            <CardHover G={G} cardId={cf}>{label(cf)}</CardHover> (reroll up to 2 dice)
           </label>
+        )}
+        {cf && useCF && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+            <span style={{ color: '#aaa' }}>Reroll which? ({cfDice.length}/2)</span>
+            {choice.dice.map((d, i) => {
+              const on = cfDice.includes(i);
+              const can = rerollable(i) && (on || cfDice.length < 2);
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  disabled={!can}
+                  aria-pressed={on}
+                  title={!rerollable(i) ? 'Special results can\u2019t be rerolled here'
+                    : on ? `Rerolling this ${d.color} die — click to keep it`
+                    : cfDice.length >= 2 ? 'Already rerolling 2 dice — unpick one first'
+                    : `Click to reroll this ${d.color} ${d.face}`}
+                  onClick={() => toggleCfDie(i)}
+                  style={{
+                    padding: 2, background: 'transparent', borderRadius: 5,
+                    border: `2px solid ${on ? '#ffd54a' : 'transparent'}`,
+                    cursor: can ? 'pointer' : 'not-allowed',
+                    opacity: can || on ? 1 : 0.45,
+                  }}
+                >
+                  <Die d={d} />
+                </button>
+              );
+            })}
+          </div>
         )}
         {damageBoosts.map((cid, i) => (
           <label key={`${cid}#${i}`} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
@@ -1414,7 +1465,7 @@ function AttackerTacticsPanel({ G, choice, onPersist }: {
           </span>
         )}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-          <button onClick={() => { setUseCF(false); setUseNE(false); setPicked(new Set<number>()); submit(true); }}
+          <button onClick={() => { setUseCF(false); setCfDice([]); setUseNE(false); setPicked(new Set<number>()); submit(true); }}
             style={btn('#2a2c33')}>Skip</button>
           <button onClick={() => submit()} style={btn(SIDE_COLOR[choice.side])}>Apply</button>
         </div>

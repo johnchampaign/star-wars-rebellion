@@ -1740,6 +1740,9 @@ export type CombatState = {
   // (player report #487: destroying the Death Star scored Death Star Plans AND
   // Decisive Victory in the same combat).
   objectivePlayedThisCombat?: boolean;
+  /** The "Death Star Plans — no fighter" notice has been shown this combat;
+   *  it is posted once, not after every round's space step (#880). */
+  dspNoFighterNoticed?: boolean;
   // RoE Cinematic deck lock (Entrapment / Air Superiority / Outrun Them /
   // Escape Plan secondaries): `${side}:${theatre}` -> the round through which
   // that side is barred from playing a tactic card in that theatre.

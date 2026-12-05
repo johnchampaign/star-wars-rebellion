@@ -1694,7 +1694,7 @@ export function resolveSpecialDieSpend(
  *  then queue defender-tactics choice. */
 export function resolveCombatAttackerTactics(
   G: GameState,
-  plays: { concentrateFireCardId?: string | null; damageBoostCardIds?: string[]; noEscapeCardId?: string | null },
+  plays: { concentrateFireCardId?: string | null; concentrateFireDice?: number[]; damageBoostCardIds?: string[]; noEscapeCardId?: string | null },
 ): { ok: boolean; reason?: string } {
   const c = G.pendingCombat;
   if (!c) return { ok: false, reason: 'no-pending-combat' };
@@ -1708,37 +1708,54 @@ export function resolveCombatAttackerTactics(
 
   const hand = pa.side === c.attackerSide ? c.attackerHand : c.defenderHand;
 
-  // Concentrate Fire: reroll up to 2 blanks.
+  // Concentrate Fire: "Reroll up to 2 of your dice."
   if (plays.concentrateFireCardId) {
     const cid = plays.concentrateFireCardId;
     if (!hand.includes(cid) || !cid.includes('concentrate-fire')) {
       return { ok: false, reason: 'bad-concentrate-fire-card' };
     }
-    let rerolls = 0;
-    // Every reroll here starts from a blank, so only the RESULT varies — but a
-    // reroll that comes up blank again looked identical to no reroll at all
-    // (player report #712). Record the faces it landed so the log and the
-    // combat board both say what actually happened.
-    const landed: string[] = [];
-    const newDice = pa.dice.map((d) => {
-      if (rerolls >= 2) return d;
-      if (d.face === 'blank') {
-        rerolls++;
-        const fresh = rollDie(G.rng, d.color);
-        landed.push(fresh.face);
-        return fresh;
+    // WHICH dice is the player's call (#877: with a red and a black blank and
+    // only black-health targets worth hitting, the colour matters). The caller
+    // names them by position in pa.dice. Special results are left out: one may
+    // already have been spent to draw a tactic card this step. With no pick
+    // sent (the AI, older clients) the first 2 blanks are rerolled, as before.
+    let pick: number[];
+    if (plays.concentrateFireDice) {
+      pick = [...new Set(plays.concentrateFireDice)];
+      if (pick.length > 2) return { ok: false, reason: 'concentrate-fire-too-many-dice' };
+      if (pick.some((i) => !Number.isInteger(i) || i < 0 || i >= pa.dice.length || pa.dice[i].face === 'special')) {
+        return { ok: false, reason: 'bad-concentrate-fire-dice' };
       }
-      return d;
+    } else {
+      pick = [];
+      pa.dice.forEach((d, i) => { if (d.face === 'blank' && pick.length < 2) pick.push(i); });
+    }
+    pick.sort((x, y) => x - y);
+    // A reroll that lands the same face looked identical to no reroll at all
+    // (player report #712). Record what each die was and what it landed so the
+    // log and the combat board both say what actually happened.
+    const before: string[] = [];
+    const landed: string[] = [];
+    const newDice = pa.dice.map((d, i) => {
+      if (!pick.includes(i)) return d;
+      const fresh = rollDie(G.rng, d.color);
+      before.push(d.face);
+      landed.push(fresh.face);
+      return fresh;
     });
+    const rerolls = pick.length;
     if (rerolls > 0) {
       discardCard(G, hand, cid);
       pa.dice = newDice;
+      const allBlank = before.every((f) => f === 'blank');
       pa.tacticsPlayed.push({
         card: cid,
-        detail: `rerolled ${rerolls} blank dice → ${landed.join(', ')}`,
+        detail: allBlank
+          ? `rerolled ${rerolls} blank dice → ${landed.join(', ')}`
+          : `rerolled ${before.join(', ')} → ${landed.join(', ')}`,
       });
       log(G, { kind: 'combat-tactic', side: pa.side, payload: {
-        card: cid, rerolls, before: landed.map(() => 'blank'), after: landed,
+        card: cid, rerolls, before, after: landed,
       }});
     }
   }
@@ -4169,6 +4186,11 @@ function maybePostDeathStarPlansChoice(G: GameState, c: CombatState): void {
     return t?.class === 'fighter';
   });
   if (!hasRebelFighter) {
+    // Once per combat. The notice queue only dedupes while a notice is still
+    // unread, so a long fight re-posted this after every space step (#880).
+    if (c.dspNoFighterNoticed) return;
+    c.dspNoFighterNoticed = true;
+    const onlyUnderConstruction = ss.units.every((u) => u.side !== 'Empire' || u.typeId !== 'death-star');
     // Say why nothing happened. A player holding the card, in the Death Star's
     // system, watching the space step end with no prompt, has no way to tell
     // "the game is broken" from "you no longer qualify" (#715: "destroyed all
@@ -4181,7 +4203,10 @@ function maybePostDeathStarPlansChoice(G: GameState, c: CombatState): void {
       G,
       `dsp-no-fighter-${c.systemId}-t${G.timeMarker}`,
       'Death Star Plans — no fighter left to make the run',
-      'Death Star Plans needs at least 1 of your FIGHTERS (X-Wing, Y-Wing or U-Wing) still alive when the space battle step ends. Capital ships don\'t qualify, however many survive, and destroying the Death Star\'s escorts doesn\'t help if your fighters die doing it. The card stays in your hand — the window is re-checked after the space step of every round.',
+      'Death Star Plans needs at least 1 of your FIGHTERS (X-Wing, Y-Wing or U-Wing) still alive when the space battle step ends. Capital ships don\'t qualify, however many survive, and destroying the Death Star\'s escorts doesn\'t help if your fighters die doing it. The card stays in your hand — the window is re-checked after the space step of every round.'
+        + (onlyUnderConstruction
+          ? ' (The card works against a Death Star Under Construction too — Rules Reference, "Destroying a Death Star" — so a fighter here would have let you roll for its reputation.)'
+          : ''),
       'Rebel',
     );
     return;

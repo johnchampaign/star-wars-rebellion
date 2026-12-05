@@ -147,7 +147,7 @@ export type RebellionAction =
   | { kind: 'resolveCombatAddLeaderPick'; leaderId: LeaderId | null }
   | {
       kind: 'resolveCombatAttackerTactics';
-      plays: { concentrateFireCardId?: string | null; damageBoostCardIds?: string[] };
+      plays: { concentrateFireCardId?: string | null; concentrateFireDice?: number[]; damageBoostCardIds?: string[]; noEscapeCardId?: string | null };
     }
   | { kind: 'resolveCombatDefenderTactics'; plays: { blockCardIds: string[]; sacrificeCardIds: string[]; noEscapeCardId?: string | null; removals?: Record<string, number> } }
   | { kind: 'resolveYodaReroll'; rerollIndex: number | null }

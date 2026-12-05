@@ -30,7 +30,11 @@ check('the helper sheds already-uploaded games before the rest',
 check('archiving drops games that were already uploaded',
   /const uploaded = readUploadedIds\(\);\s*\n\s*for \(let i = history\.length - 1; i >= 0; i--\) if \(uploaded\.has\(history\[i\]\.encodedAt\)\) history\.splice\(i, 1\);/.test(src));
 check('a successful upload removes the sent games from the archive',
-  /const remaining = allGames\.filter\(\(g\) => !next\.has\(g\.encodedAt\)\);/.test(src));
+  // …by timestamp, and (#879) by gameId, so a re-archived copy goes too.
+  /const remaining = allGames\.filter\(\(g\) => !next\.has\(g\.encodedAt\) && !\(g\.gameId && next\.has\(`game:\$\{g\.gameId\}`\)\)\);/.test(src));
+check('an uploaded finished game is never archived again (#879)',
+  /if \(gameId && readUploadedIds\(\)\.has\(`game:\$\{gameId\}`\)\) return;/.test(src)
+  && /if \(g\.gameId\) next\.add\(`game:\$\{g\.gameId\}`\)/.test(src));
 check('import refuses to resume a stale save when its write is refused',
   /if \(!lsSetMakingRoom\(LS_CURRENT, obj\.codec\)\)/.test(src));
 
