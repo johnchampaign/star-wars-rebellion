@@ -53,15 +53,22 @@ console.log('\n[ #728 — empty Imperial pool makes Misdirection a no-op ]');
 }
 
 console.log('\n[ with Imperial leaders available the card is worth playing ]');
+// Since #876 the card also needs another Rebel attempt still face down to
+// protect, so these boards give the Rebel one (Leia on Daring Rescue).
+const withPendingAttempt = (G) => {
+  G.rebel.leaderPool = G.rebel.leaderPool.filter((l) => l !== 'princess-leia');
+  G.rebel.leadersOnMissions = [{ missionId: 'daring-rescue', leaderIds: ['princess-leia'] }];
+  return G;
+};
 {
-  const G = newGame();
+  const G = withPendingAttempt(newGame());
   check('default setup leaves Imperial leaders in the pool',
     G.empire.leaderPool.length > 0, JSON.stringify(G.empire.leaderPool));
   check('NOT pointless while the Empire can still oppose',
     missionRevealIsPointless(G, 'Rebel', 'misdirection', SYS) === false);
 
   // One leader is enough to make the restriction meaningful.
-  const G1 = newGame();
+  const G1 = withPendingAttempt(newGame());
   G1.empire.leaderPool = [G.empire.leaderPool[0]];
   check('a single Imperial leader in the pool is enough',
     missionRevealIsPointless(G1, 'Rebel', 'misdirection', SYS) === false);
