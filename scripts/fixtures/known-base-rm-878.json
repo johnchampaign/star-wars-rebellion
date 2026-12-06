@@ -1,0 +1,1171 @@
+{
+  "schema": "rebellion-state-v1",
+  "encodedAt": "2026-12-05T02:05:39.881Z",
+  "state": {
+    "expansion": {
+      "enabled": false,
+      "roeUnits": false,
+      "roeMissions": false,
+      "roeMissionsRebel": false,
+      "roeMissionsEmpire": false,
+      "cinematicCombat": false
+    },
+    "timeMarker": 7,
+    "reputationMarker": 13,
+    "trackLength": 16,
+    "phase": "Command",
+    "currentPlayer": "Empire",
+    "passedThisCommand": [],
+    "rebel": {
+      "side": "Rebel",
+      "leaderPool": [
+        "jan-dodonna",
+        "wedge-antilles"
+      ],
+      "leadersOnBoard": {
+        "naboo": [
+          "obi-wan-kenobi"
+        ],
+        "saleucami": [
+          "han-solo"
+        ]
+      },
+      "leadersOnMissions": [
+        {
+          "missionId": "rapid-mobilization",
+          "leaderIds": [
+            "mon-mothma"
+          ]
+        },
+        {
+          "missionId": "plant-false-lead",
+          "leaderIds": [
+            "general-rieekan"
+          ]
+        },
+        {
+          "missionId": "build-alliance",
+          "leaderIds": [
+            "princess-leia"
+          ]
+        }
+      ],
+      "eliminatedLeaders": [],
+      "attachmentRings": [],
+      "actionDeck": [
+        "its-a-trap",
+        "undercover",
+        "ambush",
+        "one-in-a-million",
+        "wookie-guardian",
+        "independent-operation",
+        "the-milleninium-falcon",
+        "point-blank-assault"
+      ],
+      "actionHand": [
+        "temporary-alliance",
+        "rebel-planning",
+        "noble-sacrifice",
+        "an-old-friend",
+        "target-the-star-destroyers"
+      ],
+      "actionDiscard": [
+        "son-of-skywalker"
+      ],
+      "missionDeck": [
+        "hidden-fleet",
+        "stolen-plans",
+        "wookie-uprising",
+        "covert-operation",
+        "public-uprising",
+        "rogue-squadron-raid",
+        "lead-the-strike-team",
+        "for-the-greater-good",
+        "support-of-mon-calamari",
+        "demolition"
+      ],
+      "missionHand": [
+        "infiltration",
+        "hidden-fleet",
+        "contingency-plan",
+        "sabotage"
+      ],
+      "missionDiscard": [
+        "seek-yoda",
+        "base-defenses",
+        "hidden-fleet",
+        "daring-rescue",
+        "ignite-rebellion",
+        "hit-and-run",
+        "hit-and-run",
+        "establish-trade-relations",
+        "misdirection",
+        "daring-rescue",
+        "ignite-rebellion",
+        "plan-the-assault"
+      ],
+      "buildQueue": {
+        "1": [],
+        "2": [],
+        "3": []
+      },
+      "objectiveDeck": [
+        "establish-outposts-3",
+        "major-victory-3",
+        "death-star-plans-3",
+        "defend-the-people-1",
+        "cut-supply-lines-1",
+        "liberation-2",
+        "leave-no-one-behind-2",
+        "inspire-sympathy-3"
+      ],
+      "objectiveHand": [
+        "rebel-assault-1",
+        "regional-support-1",
+        "death-star-plans-2",
+        "heart-of-the-empire-2",
+        "return-of-the-jedi-3"
+      ],
+      "objectiveDiscard": [],
+      "scoredObjectives": [
+        {
+          "objectiveId": "crippling-blow-1",
+          "reputation": 1,
+          "turn": 6
+        },
+        {
+          "objectiveId": "popular-support-2",
+          "reputation": 1,
+          "turn": 6
+        }
+      ]
+    },
+    "empire": {
+      "side": "Empire",
+      "leaderPool": [
+        "darth-vader",
+        "moff-jerjerrod",
+        "colonel-yularen",
+        "general-tagge"
+      ],
+      "leadersOnBoard": {
+        "malastare": [
+          "emperor-palpatine"
+        ],
+        "saleucami": [
+          "luke-skywalker"
+        ]
+      },
+      "leadersOnMissions": [
+        {
+          "missionId": "capture-rebel-operative",
+          "leaderIds": [
+            "general-veers"
+          ]
+        },
+        {
+          "missionId": "rule-by-fear",
+          "leaderIds": [
+            "janus-greejatus"
+          ]
+        },
+        {
+          "missionId": "construct-death-star",
+          "leaderIds": [
+            "grand-moff-tarkin"
+          ]
+        }
+      ],
+      "eliminatedLeaders": [],
+      "attachmentRings": [],
+      "actionDeck": [
+        "boba-fett-where",
+        "public-support",
+        "keep-them-from-escaping",
+        "scouting-mission",
+        "ready-for-action",
+        "catch-them-by-surprise",
+        "fully-operational",
+        "good-intel"
+      ],
+      "actionHand": [
+        "brilliant-administrator",
+        "proceeding-as-planned",
+        "blindside",
+        "target-the-generator",
+        "local-rumors"
+      ],
+      "actionDiscard": [
+        "according-to-my-design"
+      ],
+      "missionDeck": [
+        "planetary-conquest",
+        "trade-negotiations",
+        "imperial-propaganda",
+        "display-of-power",
+        "hunt-them-down",
+        "intercept-transmissions",
+        "carbon-freezing",
+        "retrieve-the-plans",
+        "address-delays",
+        "address-delays",
+        "interrogation"
+      ],
+      "missionHand": [
+        "homing-beacon",
+        "gather-intel",
+        "secret-weapons-research",
+        "research-and-development",
+        "probe-droid-initiative",
+        "collect-bounty",
+        "interrogation"
+      ],
+      "missionDiscard": [
+        "trade-negotiations",
+        "lure-of-the-dark-side",
+        "detained",
+        "construct-super-star-destroyer",
+        "intercept-transmissions",
+        "double-our-efforts",
+        "interrogation-droid",
+        "superlaser-online",
+        "long-range-probe",
+        "secret-weapons-research",
+        "oversee-project",
+        "fear-will-keep-them-in-line"
+      ],
+      "buildQueue": {
+        "1": [
+          "tie-fighter",
+          "star-destroyer",
+          "tie-fighter",
+          "assault-carrier",
+          "star-destroyer"
+        ],
+        "2": [],
+        "3": []
+      },
+      "probeHand": [
+        "probe-kessel",
+        "probe-geonosis",
+        "probe-dantooine",
+        "probe-ryloth",
+        "probe-mon-calamari",
+        "probe-yavin",
+        "probe-ilum",
+        "probe-tatooine",
+        "probe-ord-mantell",
+        "probe-toydaria",
+        "probe-hoth",
+        "probe-felucia",
+        "probe-dagobah",
+        "probe-bothawui",
+        "probe-bespin",
+        "probe-malastare",
+        "probe-sullust"
+      ],
+      "projectDeck": [
+        "construct-factory",
+        "superlaser-online",
+        "construct-factory",
+        "oversee-project",
+        "superlaser-online",
+        "construct-super-star-destroyer"
+      ],
+      "projectDiscard": [],
+      "capturedLeaders": []
+    },
+    "map": {
+      "systems": {
+        "alderaan": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "bespin": {
+          "loyalty": "neutral",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100006",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100011",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100023",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100028",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000056",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000058",
+              "typeId": "at-at",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000017",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000046",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100009",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100021",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100022",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100025",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100001",
+              "typeId": "at-at",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000060",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000062",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000074",
+              "typeId": "super-star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000079",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000081",
+              "typeId": "at-at",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "bothawui": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "cato-neimoidia": {
+          "loyalty": "rebel",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000073",
+              "typeId": "rebel-trooper",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100014",
+              "typeId": "death-star",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000028",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "corellia": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100027",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000077",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000091",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "coruscant": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100005",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000103",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "dagobah": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "dantooine": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "dathomir": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100012",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100024",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100004",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "endor": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "felucia": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "geonosis": {
+          "loyalty": "neutral",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": true,
+          "units": [
+            {
+              "instanceId": "u1000013",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000015",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000034",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000042",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000044",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "hoth": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "ilum": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "kashyyyk": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": true,
+          "sabotage": false,
+          "units": []
+        },
+        "kessel": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "malastare": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000089",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100013",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100026",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000019",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100020",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000005",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000026",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "mandalore": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100031",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100037",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000093",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "mon-calamari": {
+          "loyalty": "rebel",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100008",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100003",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100032",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100030",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100015",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100016",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000099",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "mustafar": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000083",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "mygeeto": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100034",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000095",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "naboo": {
+          "loyalty": "rebel",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000048",
+              "typeId": "rebel-trooper",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000020",
+              "typeId": "mon-cala-cruiser",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000040",
+              "typeId": "x-wing",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000075",
+              "typeId": "x-wing",
+              "side": "Rebel",
+              "damage": 0
+            }
+          ]
+        },
+        "nal-hutta": {
+          "loyalty": "rebel",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000047",
+              "typeId": "rebel-trooper",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000050",
+              "typeId": "rebel-trooper",
+              "side": "Rebel",
+              "damage": 0
+            }
+          ]
+        },
+        "ord-mantell": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "rodia": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100029",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100035",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100036",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000064",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000066",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000068",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100007",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000009",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000070",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000101",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "ryloth": {
+          "loyalty": "rebel",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000001",
+              "typeId": "rebel-trooper",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000003",
+              "typeId": "x-wing",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000021",
+              "typeId": "x-wing",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000022",
+              "typeId": "x-wing",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000051",
+              "typeId": "rebel-trooper",
+              "side": "Rebel",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000052",
+              "typeId": "x-wing",
+              "side": "Rebel",
+              "damage": 0
+            }
+          ]
+        },
+        "saleucami": {
+          "loyalty": "neutral",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": true,
+          "units": [
+            {
+              "instanceId": "u1000030",
+              "typeId": "at-at",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000032",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000097",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "sullust": {
+          "loyalty": "rebel",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "tatooine": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "toydaria": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "utapau": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000036",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000085",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "yavin": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        }
+      },
+      "rebelBaseSpace": {
+        "loyalty": "neutral",
+        "subjugated": false,
+        "destroyed": false,
+        "sabotage": false,
+        "units": [
+          {
+            "instanceId": "s100050",
+            "typeId": "airspeeder",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100051",
+            "typeId": "airspeeder",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "u1000010",
+            "typeId": "ion-cannon",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "u1000011",
+            "typeId": "shield-generator",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "u1000023",
+            "typeId": "rebel-trooper",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "u1000039",
+            "typeId": "airspeeder",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "u1000049",
+            "typeId": "rebel-trooper",
+            "side": "Rebel",
+            "damage": 0
+          }
+        ]
+      }
+    },
+    "rebelBaseSystemId": "endor",
+    "rebelBaseRevealed": false,
+    "probeDeck": [
+      "probe-dathomir",
+      "probe-cato-neimoidia",
+      "probe-utapau",
+      "probe-saleucami",
+      "probe-naboo",
+      "probe-kashyyyk",
+      "probe-nal-hutta",
+      "probe-alderaan"
+    ],
+    "spaceTacticDeck": [
+      "space-critical-hit",
+      "space-defensive-formation",
+      "space-unstoppable-assault",
+      "space-defensive-formation",
+      "space-concentrate-fire",
+      "space-brilliant-strategy",
+      "space-critical-hit",
+      "space-no-escape",
+      "space-take-it-down",
+      "space-concentrate-fire",
+      "space-defensive-formation",
+      "space-outmaneuver",
+      "space-outmaneuver",
+      "space-onslaught",
+      "space-take-it-down"
+    ],
+    "spaceTacticDiscard": [],
+    "groundTacticDeck": [
+      "ground-bombardment",
+      "ground-concentrate-fire",
+      "ground-escape-plan",
+      "ground-unstoppable-assault",
+      "ground-defensive-formation",
+      "ground-critical-hit",
+      "ground-defensive-formation",
+      "ground-brilliant-strategy",
+      "ground-concentrate-fire",
+      "ground-onslaught",
+      "ground-dig-in",
+      "ground-critical-hit",
+      "ground-take-it-down",
+      "ground-defensive-formation",
+      "ground-dig-in"
+    ],
+    "groundTacticDiscard": [],
+    "isGameOver": false,
+    "rng": {
+      "state": -1896367576
+    },
+    "controllerSeeds": {
+      "rebel": 819467899,
+      "empire": 819467900
+    },
+    "rebelDeployTarget": null,
+    "empireDeployTarget": null,
+    "empireSearchedRuledOut": [
+      "corellia",
+      "coruscant",
+      "mandalore",
+      "mustafar",
+      "mygeeto",
+      "rodia",
+      "bothawui",
+      "sullust",
+      "saleucami",
+      "kessel",
+      "geonosis",
+      "mon-calamari",
+      "utapau",
+      "dantooine",
+      "ryloth",
+      "yavin",
+      "ilum",
+      "tatooine",
+      "naboo",
+      "ord-mantell",
+      "toydaria",
+      "hoth",
+      "kashyyyk",
+      "felucia",
+      "dagobah",
+      "malastare",
+      "cato-neimoidia",
+      "bespin",
+      "dathomir"
+    ],
+    "missionReports": [],
+    "leaderAttachments": {
+      "princess-leia": [
+        "yoda"
+      ],
+      "luke-skywalker": [
+        "dark-side"
+      ]
+    },
+    "activationReports": [],
+    "yodaRerollUsedThisRound": false,
+    "refreshPreStep": 4,
+    "refreshRebelCellDiscardTaken": false,
+    "detainedLeadersNextRefresh": [],
+    "refreshReports": [],
+    "combatReports": [],
+    "pendingNotices": [],
+    "misdirectionProtected": [],
+    "turnLog": [],
+    "empireBaseConfirmed": "endor",
+    "objectiveReports": []
+  },
+  "__turnLogEntriesDropped": 1251
+}

@@ -540,6 +540,44 @@ const KNOWN_BASE_GUARD: boolean = (() => {
   return true;
 })();
 
+/** SWR_KNOWN_BASE_FLEE (#878, reporter playing Empire): "the rebel player
+ *  should know that I know where the base is based on my successful long range
+ *  probe ... with the giant doom stack I have at bespin ready to conquer the
+ *  rebel player probably should have played rapid mobilization". The Rapid
+ *  Mobilization score only fled a REVEALED base, and the branch pick always
+ *  took move-units while hidden, on the premise that the Empire had not found
+ *  the base. A Long Range Probe "yes" breaks that premise. When the base is
+ *  confirmed and the force that can reach it next round outmatches the
+ *  garrison (the revealed hold-or-flee test, counting the Rebel Base space),
+ *  Rapid Mobilization is scored and resolved as for a revealed base: relocate.
+ *  RAW (rr p.11) leaves the base-space garrison at the old site, which is the
+ *  #551/#579 cost of relocating; it is paid only when that garrison would lose
+ *  anyway, since a captured base ends the game. SWR_KNOWN_BASE_FLEE=0 is the
+ *  counterfactual. */
+const KNOWN_BASE_FLEE: boolean = (() => {
+  try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_KNOWN_BASE_FLEE; if (v === '0') return false; } catch { /* browser */ }
+  return true;
+})();
+export function knownBaseShouldFlee(G: GameState): boolean {
+  const baseId = G.rebelBaseSystemId;
+  if (!KNOWN_BASE_FLEE || !baseId || G.rebelBaseRevealed || G.empireBaseConfirmed !== baseId) return false;
+  const defence = [...(G.map.rebelBaseSpace?.units ?? []), ...(G.map.systems[baseId]?.units ?? [])]
+    .filter((u) => u.side === 'Rebel').reduce((a, u) => a + unitStrength(G, u), 0);
+  const reach = [baseId, ...(G.catalog.adjacency[baseId] ?? [])];
+  let threat = 0;
+  for (const sid of reach) {
+    for (const u of (G.map.systems[sid]?.units ?? [])) {
+      if (u.side !== 'Empire' || G.catalog.unitTypes[u.typeId]?.class === 'structure') continue;
+      threat += unitStrength(G, u);
+    }
+  }
+  const within2 = new Set<string>(reach);
+  for (const a of reach) for (const b of (G.catalog.adjacency[a] ?? [])) within2.add(b);
+  if ([...within2].some((sid) => (G.map.systems[sid]?.units ?? []).some((u) => u.side === 'Empire' && u.typeId === 'death-star'))) return true;
+  if (threat === 0) return false;
+  return defence < threat * 1.25;
+}
+
 /** #850: the Empire knows (or nearly knows) where the hidden base is and has
  *  ground close enough to take it, so ground must not leave the base. */
 export function strikeWouldStripKnownBase(G: GameState): boolean {
@@ -1329,7 +1367,7 @@ function missionSituationalAdjust(G: GameState, missionId: string, side: Side): 
       // units within 2 hops): a hidden base is treated as safe unless the
       // threat is IMMINENT. So the massing signal is now ground within ONE hop.
       // SWR_RM_GATE=0 restores the 2-hop branch for A/B.
-      if (G.rebelBaseRevealed) adj += 20;
+      if (G.rebelBaseRevealed || knownBaseShouldFlee(G)) adj += 20;
       else if (RM_GATE_ONE_HOP ? empireProximityToBase(G, 1) >= 2 : empireProximityToBase(G) >= 2) adj += 2;
       else adj -= 14;
     }
@@ -6209,7 +6247,10 @@ function stepOnceInner(G: GameState, side: Side): boolean {
     // RR p.11: take establish-base, draw the probes (free intel either way),
     // and DECLINE at the base pick — see the RapidMobilizationBasePick handler
     // below, which consults the same assessment.
-    const branch = G.rebelBaseRevealed ? 'establish-base' : 'move-units';
+    // #878: a base the Empire has CONFIRMED with a Long Range Probe is no
+    // longer hidden in any useful sense; with a force in reach that outmatches
+    // the garrison, relocate it as if revealed.
+    const branch = (G.rebelBaseRevealed || knownBaseShouldFlee(G)) ? 'establish-base' : 'move-units';
     return phases.resolveRapidMobilizationBranch(G, branch).ok;
   }
   if (G.pendingChoice && G.pendingChoice.kind === 'RapidMobilizationMovePick' && G.pendingChoice.side === side) {
