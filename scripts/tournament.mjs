@@ -237,8 +237,28 @@ function playOne(seed) {
     return { loyal, withUnit, impWithUnitOrSab, markers };
   };
   let ladder8 = null;
+  // Per-round Empire spread while the base is hidden (#870 instrument):
+  // systems holding Empire mobile units, the largest stack's share, and
+  // systems held (Imperial-loyal or subjugated). Read-only.
+  const spread = [];
+  let spreadTM = -1;
+  const spreadSnap = (g) => {
+    let total = 0, top = 0, occ = 0, held = 0;
+    for (const ss of Object.values(g.map.systems)) {
+      const n = (ss.units ?? []).filter((u) => u.side === 'Empire' && g.catalog.unitTypes[u.typeId]?.class !== 'structure'
+        && u.typeId !== 'death-star-under-construction').length;
+      if (n > 0) occ++;
+      total += n; top = Math.max(top, n);
+      if (ss.loyalty === 'imperial' || ss.subjugated) held++;
+    }
+    return { round: g.timeMarker, occ, topShare: total ? top / total : 0, held, total };
+  };
   while (!G.isGameOver && steps < STEP_CAP) {
     if (!ladder8 && G.timeMarker >= 8) ladder8 = ladder(G);
+    if (G.timeMarker !== spreadTM && G.phase === 'Assignment') {
+      spreadTM = G.timeMarker;
+      if (!G.rebelBaseRevealed) spread.push(spreadSnap(G));
+    }
     // Whichever side has an action (current player or owes a pending choice).
     const side = G.currentPlayer;
     const did = aiStep(G, side);
@@ -276,6 +296,7 @@ function playOne(seed) {
     pendingChoice: G.pendingChoice?.kind ?? null,
     logEntries: G.turnLog.length,
     metrics,
+    spread,
     log: G.turnLog,
   };
 }
@@ -402,6 +423,8 @@ for (let i = 0; i < args.games; i++) {
     finalPhase: r.finalPhase,
     pendingChoiceAtEnd: r.pendingChoice,
     logEntries: r.logEntries,
+    metrics: r.metrics,
+    spread: r.spread,
     log: r.log,
   }, null, 2));
 

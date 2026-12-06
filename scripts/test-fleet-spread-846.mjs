@@ -19,6 +19,10 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+// SWR_DETACHMENT (2026-12-06) sends a small detachment on non-combat moves;
+// this test pins its own lever against the bring-everything planner it was
+// written for, so it runs with detachment off.
+process.env.SWR_DETACHMENT ??= '0';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { register } = await import('tsx/esm/api'); register();
 const codec = await import('../src/engine/codec.ts');

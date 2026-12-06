@@ -20,7 +20,9 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // Browser-equivalent search config; must be set before the modules load.
-Object.assign(process.env, { SWR_MCTS: '1', SWR_MCTS_REBEL: '1', SWR_RANKER: '1' });
+// SWR_DETACHMENT=0: the reporter's board must replay with the Empire planner it
+// was captured under (detachment changes the Empire moves inside the rollouts).
+Object.assign(process.env, { SWR_MCTS: '1', SWR_MCTS_REBEL: '1', SWR_RANKER: '1', SWR_DETACHMENT: '0' });
 const { register } = await import('tsx/esm/api'); register();
 const codec = await import('../src/engine/codec.ts');
 const setup = await import('../src/engine/setup.ts');
