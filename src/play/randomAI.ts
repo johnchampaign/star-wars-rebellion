@@ -5494,7 +5494,9 @@ function stepOnceInner(G: GameState, side: Side): boolean {
     const c = G.pendingChoice;
     const onBoard = new Set<string>();
     for (const list of Object.values(G.rebel.leadersOnBoard)) for (const lid of list) onBoard.add(lid);
-    const target = c.candidates.find((lid) => onBoard.has(lid)) ?? c.candidates[0];
+    // Seek Yoda with two leaders: the reroll is worth most on Luke (Jedi).
+    const target = (c.viaMission ? c.candidates.find((lid) => lid === 'luke-skywalker-jedi') : undefined)
+      ?? c.candidates.find((lid) => onBoard.has(lid)) ?? c.candidates[0];
     if (!target) return phases.cancelAssignmentActionCardPlay(G).ok;
     return phases.resolveAttachRing(G, target).ok;
   }

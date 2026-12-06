@@ -4858,7 +4858,7 @@ function RefreshReportModal({ G, report, humanSide, onDismiss }: {
 
         <Section title="Leaders retrieved">
           {report.retrievedLeaders.length === 0
-            ? <Quiet>(none — log doesn't yet record retrieved IDs)</Quiet>
+            ? <Quiet>(none)</Quiet>
             : <div>{report.retrievedLeaders.map(ld).join(', ')}</div>}
         </Section>
 
@@ -9407,7 +9407,10 @@ function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSys
                   the planet / the zoomed system view carry that info. Keeps
                   the printed name banner and loyalty hex clear (player
                   feedback on the online board view). */}
-              <LeaderPips G={G} systemId={s.id} centerX={x} centerY={y} />
+              {/* A destroyed system's leaders are drawn in a later pass, on top
+                  of the destroyed marker — it sits on the planet too and used
+                  to cover them completely (#882). */}
+              {!state.destroyed && <LeaderPips G={G} systemId={s.id} centerX={x} centerY={y} />}
             </g>
           );
         })}
@@ -9678,6 +9681,13 @@ function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSys
             </g>
           );
         })}
+
+        {/* Leaders in destroyed systems — after the marker so they stay visible
+            (a leader can still be sent to a destroyed system, #882). */}
+        {systems.map((s) => (G.map.systems[s.id]?.destroyed
+          ? <LeaderPips key={`destroyed-leaders-${s.id}`} G={G} systemId={s.id}
+              centerX={s.boardPos.x * SCALE} centerY={s.boardPos.y * SCALE} />
+          : null))}
 
         {/* If no rebel-base rectangle is defined in masks, fall back to a corner callout */}
         {rbsUnits > 0 && !masks.some((r) => r.kind === 'rebel-base') && (
@@ -14144,11 +14154,11 @@ function AttachRingPickModal({
   G, choice, onPick,
 }: {
   G: GameState;
-  choice: { kind: 'AttachRingPick'; side: Side; cardId: string; ringId: 'r2d2' | 'c3po' | 'k2so'; candidates: string[] };
+  choice: { kind: 'AttachRingPick'; side: Side; cardId: string; ringId: 'r2d2' | 'c3po' | 'k2so' | 'yoda'; candidates: string[]; viaMission?: boolean };
   onPick: (leaderId: string) => void;
 }) {
   const color = sideColor(choice.side);
-  const card = G.catalog.actions[choice.cardId];
+  const card = choice.viaMission ? G.catalog.missions[choice.cardId] : G.catalog.actions[choice.cardId];
   // Where is each leader right now? (system name, or pool / on-mission)
   const locationOf = (lid: string): string => {
     for (const [sid, list] of Object.entries(G.rebel.leadersOnBoard)) {
@@ -14177,9 +14187,9 @@ function AttachRingPickModal({
         <h3 style={{ color, marginTop: 0 }}>{card?.name ?? choice.cardId} — attach the ring to a leader</h3>
         <div style={{ color: '#ccc', fontSize: 13, marginBottom: 6, fontStyle: 'italic' }}>{card?.rulesText}</div>
         <div style={{ color: '#9bb8d6', fontSize: 12, marginBottom: 12 }}>
-          The ring stays with this leader. Its discard ability only works in the
-          system where this leader is — so pick someone you expect to be where
-          the action is.
+          {choice.viaMission
+            ? 'Two of your leaders resolved this mission — choose which one keeps the ring. Its reroll only works in the system where that leader is.'
+            : 'The ring stays with this leader. Its discard ability only works in the system where this leader is — so pick someone you expect to be where the action is.'}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6 }}>
           {choice.candidates.map((lid) => {
