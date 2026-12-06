@@ -958,7 +958,10 @@ function TheaterPanel({ G, c, theater, attacker, defender, dice, prevented, roll
       <div style={{ fontSize: 11, color: '#888', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>
         {theater} theater{empty ? ' — (no units)' : ''}
       </div>
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, minHeight: 0 }}>
+      {/* The theaters share the screen height with the decision strip, so a
+          big fleet can be taller than its theater. Scroll inside the panel
+          rather than spilling the damage lanes over the theater below (#884). */}
+      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, minHeight: 0, overflowY: 'auto', alignItems: 'start' }}>
         <SidePanel
           G={G}
           side={attacker}

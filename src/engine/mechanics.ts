@@ -1228,6 +1228,14 @@ export function attachRing(G: GameState, leaderId: LeaderId, ring: AttachmentKin
   for (const old of [...(G.leaderAttachments[leaderId] ?? [])]) {
     if (old !== ring) returnRingToSupply(G, leaderId, old);
   }
+  // There is one Master Yoda ring (RR Component Limitations, #885): attaching
+  // it moves it off whoever wore it. Seek Yoda never takes it from a leader who
+  // is not on the mission; this covers the wearer handing it to a co-leader.
+  if (ring === 'yoda') {
+    for (const [lid, rs] of Object.entries(G.leaderAttachments)) {
+      if (lid !== leaderId && rs.includes('yoda')) removeAttachment(G, lid, 'yoda');
+    }
+  }
   G.leaderAttachments[leaderId] = [ring];
   log(G, { kind: 'ring-attach', payload: { leaderId, ring } });
 }

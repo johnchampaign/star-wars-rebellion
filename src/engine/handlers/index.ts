@@ -1125,6 +1125,17 @@ const seekYoda: EffectHandler = (G, ctx) => {
   const candidates = [...new Set(ctx.leaderIds.map(
     (lid) => (lid === 'luke-skywalker' && swapped ? 'luke-skywalker-jedi' : lid),
   ))];
+  // RR "Component Limitations": rings are limited to those in the game, and
+  // there is ONE Master Yoda ring. When another leader already wears it (a
+  // second Seek Yoda, e.g. fetched back by Son of Skywalker), there is no ring
+  // to attach and it stays where it is; the Luke (Jedi) swap above still
+  // happens. Player report #885: Jyn Erso wore it and Luke got a second one.
+  const wornBy = Object.entries(G.leaderAttachments ?? {})
+    .find(([lid, rs]) => !candidates.includes(lid) && rs.includes('yoda'))?.[0];
+  if (wornBy) {
+    log(G, { kind: 'ring-unavailable', side: 'Rebel', payload: { ring: 'yoda', wornBy, candidates } });
+    return true;
+  }
   if (candidates.length >= 2) {
     G.pendingChoice = {
       kind: 'AttachRingPick', side: 'Rebel', cardId: 'seek-yoda', ringId: 'yoda',
