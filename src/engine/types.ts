@@ -1185,9 +1185,15 @@ export type ChoiceRequest =
       // leader's system. Posted when the player plays the droid action card.
       kind: 'AttachRingPick';
       side: Side; // 'Rebel'
-      cardId: string; // 'resourceful-astromech' | 'human-cyborg-relations' | 'he-means-well'
-      ringId: 'r2d2' | 'c3po' | 'k2so';
+      // For viaMission (Seek Yoda) this is the MISSION id and ringId is 'yoda'.
+      cardId: string; // 'resourceful-astromech' | 'human-cyborg-relations' | 'he-means-well' | 'seek-yoda'
+      ringId: 'r2d2' | 'c3po' | 'k2so' | 'yoda';
       candidates: LeaderId[];
+      // Set when a MISSION attaches the ring (Seek Yoda resolved by two
+      // leaders — "attach the Master Yoda ring to this leader", the player
+      // picks which, #883). No action card leaves the hand, and the resolver
+      // resumes the paused mission instead.
+      viaMission?: boolean;
       // Set when the prompt is offered the instant the card is recruited
       // (issue #221), so the resolver resumes the recruit flow afterward.
       viaRecruit?: boolean;

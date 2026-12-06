@@ -1097,10 +1097,8 @@ const seekYoda: EffectHandler = (G, ctx) => {
   // Attach the Master Yoda ring to the leader resolving this mission. If Luke
   // Skywalker resolved it, also replace him with Luke Skywalker (Jedi).
   const sysId = ctx.targetSystemId;
-  // Pick the leader to attach the ring to: the first assigned leader.
-  const ringHolder = ctx.leaderIds[0];
-  if (ringHolder) M.attachRing(G, ringHolder, 'yoda');
-  // Luke → Luke-Jedi swap.
+  // Luke → Luke-Jedi swap first, so the ring lands on the leader that stays.
+  let swapped = false;
   if (ctx.leaderIds.includes('luke-skywalker')) {
     // Remove plain Luke from wherever he is, add Luke-Jedi to the same place.
     // We just placed him at the target system on reveal.
@@ -1109,14 +1107,35 @@ const seekYoda: EffectHandler = (G, ctx) => {
     if (i >= 0) {
       here.splice(i, 1);
       here.push('luke-skywalker-jedi');
-      // Transfer the Yoda ring from Luke to Luke-Jedi for consistency.
-      if (M.hasAttachment(G, 'luke-skywalker', 'yoda')) {
-        M.removeAttachment(G, 'luke-skywalker', 'yoda');
-        M.attachRing(G, 'luke-skywalker-jedi', 'yoda');
+      swapped = true;
+      // Any ring Luke already wore follows him onto the Jedi leader, so it is
+      // either kept (ring goes to the other leader) or properly replaced by
+      // the Yoda ring below — never orphaned on the retired leader id.
+      const worn = G.leaderAttachments?.['luke-skywalker'];
+      if (worn && G.leaderAttachments) {
+        delete G.leaderAttachments['luke-skywalker'];
+        if (worn.length > 0) G.leaderAttachments['luke-skywalker-jedi'] = worn;
       }
       log(G, { kind: 'leader-replaced', side: 'Rebel', payload: { from: 'luke-skywalker', to: 'luke-skywalker-jedi' } });
     }
   }
+  // "Attach the Master Yoda ring to this leader." With one leader on the
+  // mission that is him; with two, the Rebel player picks which (#883 — the
+  // ring used to go silently to whichever leader was assigned first).
+  const candidates = [...new Set(ctx.leaderIds.map(
+    (lid) => (lid === 'luke-skywalker' && swapped ? 'luke-skywalker-jedi' : lid),
+  ))];
+  if (candidates.length >= 2) {
+    G.pendingChoice = {
+      kind: 'AttachRingPick', side: 'Rebel', cardId: 'seek-yoda', ringId: 'yoda',
+      candidates, viaMission: true,
+    };
+    log(G, { kind: 'choice-request', side: 'Rebel', payload: {
+      kind: 'AttachRingPick', cardId: 'seek-yoda', ringId: 'yoda', candidates,
+    }});
+    return true;
+  }
+  if (candidates[0]) M.attachRing(G, candidates[0], 'yoda');
   return true;
 };
 

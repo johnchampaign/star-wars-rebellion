@@ -5450,7 +5450,7 @@ export function resumeRefreshTurnStart(G: GameState): boolean {
  *  and resumes via resolveDeployUnitPick. */
 function finishRefreshAfterBuild(G: GameState, logStart: number): void {
   // Step 6: Deploy units (slide queue + per-unit deploy picks)
-  if (refreshDeployUnits(G)) return; // paused for DeployUnitPick
+  if (refreshDeployUnits(G, logStart)) return; // paused for DeployUnitPick
   finishRefreshAfterDeploy(G, logStart);
 }
 
@@ -6884,7 +6884,7 @@ export function legalDeployTargets(G: GameState, side: Side, typeId?: UnitTypeId
  *  (caller must wait for resolveDeployUnitPick); false if everything
  *  auto-resolved (zero candidates → returned to slot 1, exactly one
  *  candidate → auto-deployed). */
-function refreshDeployUnits(G: GameState): boolean {
+function refreshDeployUnits(G: GameState, logStart: number): boolean {
   const queue: { side: Side; typeId: UnitTypeId }[] = [];
   for (const side of ['Rebel', 'Empire'] as const) {
     const f = faction(G, side);
@@ -6913,8 +6913,11 @@ function refreshDeployUnits(G: GameState): boolean {
     }
   }
   if (!G.refreshPaused) {
-    // Defensive: should always be set during a refresh, but if not, create.
-    G.refreshPaused = { logStart: G.turnLog.length, pendingBuildPicks: [] };
+    // The recruit/build resolvers clear refreshPaused before reaching here, and
+    // a turn with neither never sets it — so carry the Refresh's own logStart.
+    // Starting the window at the current log length dropped everything before
+    // the deploy step (missions, recruit, builds) from the Refresh report (#881).
+    G.refreshPaused = { logStart, pendingBuildPicks: [] };
   }
   G.refreshPaused.pendingDeployPicks = queue;
   // Start the deploy-cap counter fresh for this Refresh phase.
@@ -7276,6 +7279,14 @@ export function resolveAttachRing(G: GameState, leaderId: LeaderId): { ok: boole
   const pc = G.pendingChoice;
   if (!pc || pc.kind !== 'AttachRingPick') return { ok: false, reason: 'no-pending' };
   if (!pc.candidates.includes(leaderId)) return { ok: false, reason: 'not-a-candidate' };
+  // A mission attaching its ring (Seek Yoda with two leaders, #883): no action
+  // card is involved — attach, then let the paused mission finish.
+  if (pc.viaMission) {
+    M.attachRing(G, leaderId, pc.ringId); // logs 'ring-attach'
+    G.pendingChoice = undefined;
+    resumeMissionAfterChoice(G);
+    return { ok: true };
+  }
   const f = faction(G, pc.side);
   // The card leaves the hand into an attached/in-play state — NOT the discard
   // pile. It is discarded only when the ring's effect is used.
