@@ -37,6 +37,10 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
+// SWR_DETACHMENT (2026-12-06) sends a small detachment on non-combat moves;
+// this test pins its own lever against the bring-everything planner it was
+// written for, so it runs with detachment off.
+process.env.SWR_DETACHMENT ??= '0';
 process.env.SWR_DS_CAUTION = '1'; // pin ON, independent of the shipped default
 const { register } = await import('tsx/esm/api');
 register();

@@ -3021,6 +3021,52 @@ export function fleetSpreadSdBudget(G: GameState, targetSystemId: SystemId): num
   return Math.max(0, total - 1 - atTarget);
 }
 
+/** SWR_DETACHMENT (#870, #868, #855, #856): while the Rebel base is hidden, an
+ *  Empire move that is not a fight sends a DETACHMENT, not everything in reach.
+ *  The planner brought every unit from every neighbouring system, so a routine
+ *  land grab swept whole garrisons into one stack: on the play-log archive a
+ *  non-combat AI move carried 8.4 units on average (24% carried 12+) against
+ *  4.7 for human Empires (3%), and the AI's largest stack held a third of its
+ *  army from round 4 on against a sixth for humans. A detachment is up to
+ *  SWR_DETACH_GROUND ground units and SWR_DETACH_FIGHTERS fighters from ONE
+ *  neighbouring system, on the smallest carrier that holds them (the Death
+ *  Star and Star Destroyers only when nothing smaller will do). Exempt: fights,
+ *  the revealed base, search-in-force landings and staging beside a narrowed
+ *  candidate, and a threatened Coruscant. ON since 2026-12-06 (John), on the
+ *  archive gap and two screens (docs/ab-levers.md). SWR_DETACHMENT=0 is the
+ *  counterfactual. */
+const DETACHMENT: boolean = (() => {
+  try {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    if (proc?.env?.SWR_DETACHMENT === '0') return false;
+  } catch { /* browser: no process */ }
+  return true;
+})();
+const envNum = (k: string, d: number): number => {
+  try {
+    const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k];
+    if (v !== undefined && v !== '' && Number.isFinite(Number(v))) return Number(v);
+  } catch { /* browser */ }
+  return d;
+};
+const DETACH_GROUND = envNum('SWR_DETACH_GROUND', 2);
+const DETACH_FIGHTERS = envNum('SWR_DETACH_FIGHTERS', 2);
+/** Does SWR_DETACHMENT size an Empire move to `targetSystemId`? */
+export function detachmentApplies(G: GameState, targetSystemId: SystemId): boolean {
+  if (!DETACHMENT || G.rebelBaseRevealed) return false;
+  if ((G.map.systems[targetSystemId]?.units ?? []).some((u) => u.side === 'Rebel')) return false;
+  if (searchInForceTarget(G, targetSystemId)) return false;
+  if (SEARCH_IN_FORCE) {
+    const live = empireLiveBaseCandidates(G);
+    if (live.length <= SEARCH_IN_FORCE_MAX
+      && (G.catalog.adjacency[targetSystemId] ?? []).some((n) => live.includes(n))) return false;
+  }
+  if (targetSystemId === CORUSCANT && DEFEND_CORUSCANT
+    && [CORUSCANT, ...(G.catalog.adjacency[CORUSCANT] ?? [])].some((sid) =>
+      (G.map.systems[sid]?.units ?? []).some((u) => u.side === 'Rebel'))) return false;
+  return true;
+}
+
 const hasImperialBunker = (G: GameState, sysId: string): boolean =>
   (G.map.systems[sysId]?.units ?? []).some((u) => u.side === 'Empire' && u.typeId === 'shield-bunker');
 
@@ -3633,7 +3679,22 @@ export function plannedMoveOrders(
   });
   // SWR_FLEET_SPREAD (#846): Star Destroyers this activation may still bring.
   let sdBudget = side === 'Empire' ? fleetSpreadSdBudget(G, targetSystemId) : Infinity;
+  // SWR_DETACHMENT: one source sends a detachment. Try the source with the
+  // most ground first (a land grab needs a trooper), then the most fighters.
+  const detach = side === 'Empire' && detachmentApplies(G, targetSystemId);
+  let detachSent = false;
+  if (detach) {
+    const count = (sid: string, pred: (t: NonNullable<GameState['catalog']['unitTypes'][string]>) => boolean) =>
+      (G.map.systems[sid]?.units ?? []).filter((u) => {
+        const t = G.catalog.unitTypes[u.typeId];
+        return u.side === side && !!t && !t.transport.immobile && pred(t);
+      }).length;
+    const key = (sid: string) => count(sid, (t) => t.theater === 'ground' && t.class !== 'structure') * 100
+      + count(sid, (t) => !!t.transport.restriction) * 10 + count(sid, (t) => t.transport.capacity > 0);
+    sources.sort((a, b) => key(b) - key(a));
+  }
   for (const fromId of sources) {
+    if (detachSent) break;
     const ss = G.map.systems[fromId];
     if (!ss) continue;
     const mine = ss.units.filter((u) => u.side === side);
@@ -3787,6 +3848,39 @@ export function plannedMoveOrders(
         groundToBring.push(u); used++;
       }
     }
+    if (detach) {
+      // Ground first (a land grab needs it), then fighters, then the smallest
+      // carrier set that holds them. Everything else stays where it is.
+      const totalCap = capitalShips.reduce((a, u) => a + (G.catalog.unitTypes[u.typeId]?.transport.capacity ?? 0), 0);
+      const g = groundCandidates.slice(0, Math.max(0, Math.min(DETACH_GROUND, totalCap)));
+      const fi = fighters.slice(0, Math.max(0, Math.min(DETACH_FIGHTERS, totalCap - g.length)));
+      const need = g.length + fi.length;
+      const cap = (u: { typeId: string }) => G.catalog.unitTypes[u.typeId]?.transport.capacity ?? 0;
+      // Heavy = a Star Destroyer or a station: kept home unless nothing else fits.
+      const heavy = (u: { typeId: string }) => isStarDestroyer(u.typeId) || isStation(u.typeId);
+      const byPref = capitalShips.slice().sort((a, b) =>
+        (Number(heavy(a)) - Number(heavy(b))) || (cap(a) - cap(b)));
+      let carriers: typeof mine = [];
+      const single = byPref.find((u) => cap(u) >= Math.max(1, need));
+      if (single) carriers = [single];
+      else if (need === 0 && byPref.length > 0) carriers = [byPref[0]];
+      else {
+        let have = 0;
+        for (const u of byPref.slice().sort((a, b) => cap(b) - cap(a))) {
+          if (have >= need) break;
+          carriers.push(u); have += cap(u);
+        }
+      }
+      // The Death Star still flies with the detachment when the Empire means
+      // to fire Superlaser Online with it (#814's exception); otherwise it is
+      // not a ferry and stays home.
+      if (side === 'Empire' && empireWantsSuperlaser(G)) {
+        for (const u of capitalShips) if (u.typeId === 'death-star' && !carriers.includes(u)) carriers.push(u);
+      }
+      capitalShips.length = 0; capitalShips.push(...carriers);
+      fightersToBring.length = 0; fightersToBring.push(...fi);
+      groundToBring.length = 0; groundToBring.push(...g);
+    }
     // If no capacity-providing ships present, skip non-capital units
     // entirely (engine would reject). Could still send capital-ship-
     // only moves (useful for moving SDs alone).
@@ -3813,6 +3907,7 @@ export function plannedMoveOrders(
     }
     if (pickIds.length > 0) {
       orders.push({ fromSystemId: fromId, unitInstanceIds: pickIds });
+      if (detach) detachSent = true;
     }
   }
   return orders;
