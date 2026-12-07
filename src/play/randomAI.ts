@@ -3021,6 +3021,27 @@ export function fleetSpreadSdBudget(G: GameState, targetSystemId: SystemId): num
   return Math.max(0, total - 1 - atTarget);
 }
 
+/** SWR_STAGING_GATE (#856, #868: "the imperials always move their troops to
+ *  the middle of the board ... why do the imps not try to take the rebel
+ *  planets on the outer parts of the galaxy?"). Two proximity pulls, the +6
+ *  "marching column" bonus for moving next to the largest stack and the +9/+5
+ *  pre-reveal staging gradient toward the suspected base, were meant for a
+ *  NARROWED search (the staging comment says "once probes narrow the base to a
+ *  handful of candidates") but applied all game, so early land grabs drifted
+ *  toward the central stack. On 495 exact human-Empire first moves the AI went
+ *  to the outer production worlds (Utapau, Mon Calamari, Geonosis, Mygeeto)
+ *  21% of the time vs the humans' 26%; with both pulls gated on narrowing mode
+ *  (<= 10 candidates) it goes 26.5%, and picks the human's exact target 31.7%
+ *  of the time instead of 26.3%. ON since 2026-12-06 (John); SWR_STAGING_GATE=0
+ *  is the counterfactual. */
+const STAGING_GATE: boolean = (() => {
+  try {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    if (proc?.env?.SWR_STAGING_GATE === '0') return false;
+  } catch { /* browser: no process */ }
+  return true;
+})();
+
 /** SWR_DETACHMENT (#870, #868, #855, #856): while the Rebel base is hidden, an
  *  Empire move that is not a fight sends a DETACHMENT, not everything in reach.
  *  The planner brought every unit from every neighbouring system, so a routine
@@ -4309,7 +4330,8 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
       if (largestEmpireStackSize >= 4 && !G.rebelBaseRevealed
           && largestEmpireStackSys && sysId !== largestEmpireStackSys) {
         const adj = G.catalog.adjacency[largestEmpireStackSys] ?? [];
-        if (adj.includes(sysId)) ts += 6;
+        // SWR_STAGING_GATE: only once the search has narrowed (#856/#868).
+        if (adj.includes(sysId) && !(STAGING_GATE && !narrowingMode)) ts += 6;
       }
       // Base-narrowing pivot: when probe info has narrowed candidates,
       // strongly reward visiting remaining candidate systems (looking
@@ -4510,7 +4532,10 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
       // candidate bonus) and where a leader already sits (can't pull units out).
       if (suspectDist && empireLeadersHere === 0 && sysId !== suspectFocus) {
         const dToFocus = distFrom(suspectDist, sysId);
-        if (dToFocus === 1) ts += 9;
+        // SWR_STAGING_GATE: the comment above says "once probes narrow the
+        // base to a handful of candidates"; the code applied it all game.
+        if (STAGING_GATE && !narrowingMode) { /* not narrowed yet: no pull */ }
+        else if (dToFocus === 1) ts += 9;
         else if (dToFocus === 2) ts += 5;
       }
       // #246/#237: don't feed a leader + units into a battle we're clearly

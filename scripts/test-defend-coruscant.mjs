@@ -110,8 +110,11 @@ console.log('\n[ narrowness — a quiet capital must NOT hoover up activations ]
   // The failure mode to avoid is an Empire that garrisons Coruscant forever
   // while the Rebels win somewhere else entirely.
   const quiet = coruscantOption(board(4, ['stormtrooper'], []));
-  check('with no Rebels in or next to Coruscant it stays bottom-ranked',
-    quiet.rank === quiet.n, `rank ${quiet.rank}/${quiet.n} score=${quiet.score}`);
+  // Not offered at all also passes: with SWR_STAGING_GATE (#868) the capital no
+  // longer gets the +6 for sitting next to the biggest stack, so on this board
+  // it falls out of the candidate list instead of ranking last.
+  check('with no Rebels in or next to Coruscant it stays bottom-ranked (or unoffered)',
+    quiet.rank === null || quiet.rank === quiet.n, `rank ${quiet.rank}/${quiet.n} score=${quiet.score}`);
 
   // And the score must be identical to the lever-off behaviour: no threat means
   // this rule contributed nothing at all.

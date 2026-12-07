@@ -243,15 +243,18 @@ function playOne(seed) {
   const spread = [];
   let spreadTM = -1;
   const spreadSnap = (g) => {
-    let total = 0, top = 0, occ = 0, held = 0;
-    for (const ss of Object.values(g.map.systems)) {
+    let total = 0, top = 0, occ = 0, held = 0, outerHeld = 0, middle = 0;
+    const OUTER = ['utapau', 'mon-calamari', 'geonosis', 'mygeeto'];
+    const MIDDLE = ['malastare', 'kashyyyk', 'cato-neimoidia', 'toydaria', 'sullust', 'alderaan', 'mandalore'];
+    for (const [sid, ss] of Object.entries(g.map.systems)) {
       const n = (ss.units ?? []).filter((u) => u.side === 'Empire' && g.catalog.unitTypes[u.typeId]?.class !== 'structure'
         && u.typeId !== 'death-star-under-construction').length;
       if (n > 0) occ++;
       total += n; top = Math.max(top, n);
-      if (ss.loyalty === 'imperial' || ss.subjugated) held++;
+      if (ss.loyalty === 'imperial' || ss.subjugated) { held++; if (OUTER.includes(sid)) outerHeld++; }
+      if (MIDDLE.includes(sid)) middle += n;
     }
-    return { round: g.timeMarker, occ, topShare: total ? top / total : 0, held, total };
+    return { round: g.timeMarker, occ, topShare: total ? top / total : 0, held, total, outerHeld, middleShare: total ? middle / total : 0 };
   };
   while (!G.isGameOver && steps < STEP_CAP) {
     if (!ladder8 && G.timeMarker >= 8) ladder8 = ladder(G);

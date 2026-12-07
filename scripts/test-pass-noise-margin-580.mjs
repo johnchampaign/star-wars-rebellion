@@ -29,6 +29,10 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+// SWR_STAGING_GATE=0: the measured pass/action tie lives in rollouts played with
+// the Empire target scorer the board was captured under; the #868 staging gate
+// changes those rollouts and collapses the tie this tripwire needs to see.
+process.env.SWR_STAGING_GATE ??= '0';
 const { register } = await import('tsx/esm/api'); register();
 const codec = await import('../src/engine/codec.ts');
 const setup = await import('../src/engine/setup.ts');

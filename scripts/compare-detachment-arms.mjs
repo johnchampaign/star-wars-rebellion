@@ -36,8 +36,8 @@ const agg = (games) => {
     const s = summarize(g); r.acts += s.n; r.units += s.units; r.big += s.big; r.fights += s.fights;
     for (const sp of g.spread ?? []) {
       if (sp.round < 2 || sp.round > 8) continue;
-      const b = (r.spread[sp.round] ??= { n: 0, occ: 0, top: 0, held: 0 });
-      b.n++; b.occ += sp.occ; b.top += sp.topShare; b.held += sp.held;
+      const b = (r.spread[sp.round] ??= { n: 0, occ: 0, top: 0, held: 0, outer: 0, mid: 0 });
+      b.n++; b.occ += sp.occ; b.top += sp.topShare; b.held += sp.held; b.outer += sp.outerHeld ?? 0; b.mid += sp.middleShare ?? 0;
     }
   }
   return r;
@@ -63,8 +63,8 @@ row('non-combat moves / game', f(ra.acts / ra.games), f(rb.acts / rb.games));
 row('units per non-combat move', f(ra.units / (ra.acts || 1)), f(rb.units / (rb.acts || 1)));
 row('moves of 8+ units', `${f(100 * ra.big / (ra.acts || 1), 1)}%`, `${f(100 * rb.big / (rb.acts || 1), 1)}%`);
 row('attacks / game', f(ra.fights / ra.games), f(rb.fights / rb.games));
-console.log('round  occ(off/on)     largest-share(off/on)   held(off/on)');
+console.log('round  occ(off/on)     largest-share(off/on)   held(off/on)  outer4-held(off/on)  middle-share(off/on)');
 for (const t of Object.keys(ra.spread)) {
   const a = ra.spread[t], b = rb.spread[t]; if (!b) continue;
-  console.log(`${t.padStart(5)}  ${f(a.occ / a.n, 1)}/${f(b.occ / b.n, 1)}`.padEnd(22) + `${f(100 * a.top / a.n, 1)}%/${f(100 * b.top / b.n, 1)}%`.padEnd(24) + `${f(a.held / a.n, 1)}/${f(b.held / b.n, 1)}`);
+  console.log(`${t.padStart(5)}  ${f(a.occ / a.n, 1)}/${f(b.occ / b.n, 1)}`.padEnd(22) + `${f(100 * a.top / a.n, 1)}%/${f(100 * b.top / b.n, 1)}%`.padEnd(24) + `${f(a.held / a.n, 1)}/${f(b.held / b.n, 1)}`.padEnd(14) + `${f(a.outer / a.n, 2)}/${f(b.outer / b.n, 2)}`.padEnd(21) + `${f(100 * a.mid / a.n, 1)}%/${f(100 * b.mid / b.n, 1)}%`);
 }
