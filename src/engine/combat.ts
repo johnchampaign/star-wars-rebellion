@@ -1439,6 +1439,9 @@ export function resolveOneInAMillionCombat(
     if (i >= 0) {
       G.rebel.actionHand.splice(i, 1);
       G.rebel.actionDiscard.push('one-in-a-million');
+      // A played action card is faceup and public (RR "Action Cards"); this is the
+      // entry the opponent's log and activity banner show (#886).
+      log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'one-in-a-million', leaderId: null, systemId: null, timing: 'Special' } });
     }
     log(G, { kind: 'one-in-a-million-applied', side: 'Rebel', payload: {
       context: 'combat', theater: pa.theater, picks,
@@ -3420,6 +3423,9 @@ export function resolveTrackThemOffer(
     if (i < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.empire.actionHand.splice(i, 1);
     G.empire.actionDiscard.push('track-them');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Empire', payload: { cardId: 'track-them', leaderId: null, systemId: null, timing: 'Special' } });
     M.returnLeader(G, 'Empire', leaderId);
     log(G, { kind: 'track-them-applied', side: 'Empire', payload: {
       leaderId, systemId: pc.systemId,
@@ -3489,6 +3495,9 @@ export function resolveSomethingToFightForOffer(
     // Discard the action card.
     G.rebel.actionHand.splice(handIdx, 1);
     G.rebel.actionDiscard.push('something-to-fight-for');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'something-to-fight-for', leaderId: null, systemId: null, timing: 'Special' } });
     // Remove the objective from its current pile and put it on top of the deck.
     if (di >= 0) discard.splice(di, 1);
     else scored.splice(si, 1); // a previously-scored objective leaves the scored pile
@@ -4373,7 +4382,7 @@ export function resolveDsPlansOneInAMillion(
   if (applied.length > 0) {
     for (const p of applied) d.faces[p.index] = p.face;
     const i = G.rebel.actionHand.indexOf('one-in-a-million');
-    if (i >= 0) { G.rebel.actionHand.splice(i, 1); G.rebel.actionDiscard.push('one-in-a-million'); }
+    if (i >= 0) { G.rebel.actionHand.splice(i, 1); G.rebel.actionDiscard.push('one-in-a-million'); log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'one-in-a-million', leaderId: null, systemId: null, timing: 'Special' } }); }
     log(G, { kind: 'one-in-a-million-used', side: 'Rebel', payload: {
       context: 'dsplans', picks: applied, faces: [...d.faces],
     }});

@@ -4022,6 +4022,9 @@ export function resolveOneInAMillionMission(
     if (i >= 0) {
       G.rebel.actionHand.splice(i, 1);
       G.rebel.actionDiscard.push('one-in-a-million');
+      // A played action card is faceup and public (RR "Action Cards"); this is the
+      // entry the opponent's log and activity banner show (#886).
+      log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'one-in-a-million', leaderId: null, systemId: null, timing: 'Special' } });
     }
     pm.oimPicks = picks.map((p) => ({ index: p.index, face: p.face }));
   } else {
@@ -4054,6 +4057,9 @@ export function resolveNobleSacrificeOffer(G: GameState, accept: boolean): { ok:
     // Discard the card.
     G.rebel.actionHand.splice(handIdx, 1);
     G.rebel.actionDiscard.push('noble-sacrifice');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'noble-sacrifice', leaderId: null, systemId: null, timing: 'Special' } });
     // +1 Rebel reputation.
     M.gainReputation(G, 1);
     log(G, { kind: 'noble-sacrifice-applied', side: 'Rebel', payload: {
@@ -4100,6 +4106,9 @@ export function resolvePostBountyOffer(G: GameState, leaderId: LeaderId | null):
     if (handIdx < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.empire.actionHand.splice(handIdx, 1);
     G.empire.actionDiscard.push('post-bounty');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Empire', payload: { cardId: 'post-bounty', leaderId: null, systemId: null, timing: 'Special' } });
     M.attachRing(G, leaderId, 'bounty');
     log(G, { kind: 'post-bounty-applied', side: 'Empire', payload: {
       leaderId, missionId: pm.missionId,
@@ -4356,6 +4365,9 @@ export function resolveAmbitionsOfPowerOffer(G: GameState, accept: boolean): { o
     if (handIdx < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.empire.actionHand.splice(handIdx, 1);
     G.empire.actionDiscard.push('ambitions-of-power');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Empire', payload: { cardId: 'ambitions-of-power', leaderId: null, systemId: null, timing: 'Special' } });
     G.empire.leaderPoolCapBonus = (G.empire.leaderPoolCapBonus ?? 0) + 1;
     log(G, { kind: 'ambitions-of-power-applied', side: 'Empire', payload: {
       newCap: 8 + G.empire.leaderPoolCapBonus,
@@ -4401,6 +4413,9 @@ export function resolveItIsYourDestinyOffer(G: GameState, leaderId: LeaderId | n
     if (i < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.empire.actionHand.splice(i, 1);
     G.empire.actionDiscard.push('it-is-your-destiny');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Empire', payload: { cardId: 'it-is-your-destiny', leaderId: null, systemId: null, timing: 'Special' } });
     G.pendingChoice = undefined;
     M.captureLeader(G, leaderId, 'captured');
     log(G, { kind: 'it-is-your-destiny-applied', side: 'Empire', payload: {
@@ -4438,6 +4453,9 @@ export function resolveUndercoverOffer(G: GameState, leaderId: LeaderId | null):
     if (i < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.rebel.actionHand.splice(i, 1);
     G.rebel.actionDiscard.push('undercover');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'undercover', leaderId: null, systemId: null, timing: 'Special' } });
     // Remove leader from current system, place at target.
     for (const list of Object.values(G.rebel.leadersOnBoard)) {
       const j = list.indexOf(leaderId);
@@ -4472,6 +4490,9 @@ export function resolveSonOfSkywalkerOffer(G: GameState, missionIdOrNull: string
     if (i < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.rebel.actionHand.splice(i, 1);
     G.rebel.actionDiscard.push('son-of-skywalker');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'son-of-skywalker', leaderId: null, systemId: null, timing: 'Special' } });
     const j = G.rebel.missionDeck.indexOf(missionIdOrNull);
     if (j >= 0) G.rebel.missionDeck.splice(j, 1);
     G.rebel.missionHand.push(missionIdOrNull);
@@ -4503,6 +4524,9 @@ export function resolveBlindsideOffer(G: GameState, accept: boolean): { ok: bool
     if (i < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.empire.actionHand.splice(i, 1);
     G.empire.actionDiscard.push('blindside');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Empire', payload: { cardId: 'blindside', leaderId: null, systemId: null, timing: 'Special' } });
     pm.blindsideActive = true;
     log(G, { kind: 'blindside-applied', side: 'Empire', payload: { missionId: pm.missionId } });
     noteIntervention(G, pm,
@@ -4528,6 +4552,9 @@ export function resolveWookieGuardianOffer(G: GameState, accept: boolean): { ok:
     if (i < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.rebel.actionHand.splice(i, 1);
     G.rebel.actionDiscard.push('wookie-guardian');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'wookie-guardian', leaderId: null, systemId: null, timing: 'Special' } });
     pm.stage = 'failed';
     log(G, { kind: 'wookie-guardian-applied', side: 'Rebel', payload: {
       missionId: pm.missionId, explanation: 'Chewbacca auto-stops the Empire special-ops mission.',
@@ -4606,6 +4633,9 @@ export function resolveFalconOffer(G: GameState, leaderId: LeaderId | null): { o
     if (i < 0) return { ok: false, reason: 'card-not-in-hand' };
     G.rebel.actionHand.splice(i, 1);
     G.rebel.actionDiscard.push('the-milleninium-falcon');
+    // A played action card is faceup and public (RR "Action Cards"); this is the
+    // entry the opponent's log and activity banner show (#886).
+    log(G, { kind: 'action-card-play', side: 'Rebel', payload: { cardId: 'the-milleninium-falcon', leaderId: null, systemId: null, timing: 'Special' } });
     // "…discard this ring to rescue 1 captured leader" — the ring is spent, so
     // the ability is once-per-game and the bearer is free of it afterwards.
     const bearer = M.findRingHolder(G, 'falcon');
