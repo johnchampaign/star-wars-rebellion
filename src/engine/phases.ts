@@ -6882,6 +6882,12 @@ export function legalDeployTargets(G: GameState, side: Side, typeId?: UnitTypeId
     for (const [sysId, ss] of Object.entries(G.map.systems)) {
       if (out.has(sysId)) continue;
       if (ss.destroyed) continue;
+      // Both widenings are "in addition to normal deployment rules", and the
+      // sabotage ban is one of those rules. RR Deploying Units: "A player
+      // cannot deploy units to a system that contains a sabotage marker";
+      // RR Sabotage Markers: "Abilities cannot 'build' or 'deploy' units in a
+      // system that contains a sabotage marker" (player report #888).
+      if (ss.sabotage) continue;
       const sysDef = G.catalog.systems[sysId];
       if (!sysDef) continue;
       if (ss.units.some((u) => u.side === 'Rebel')) continue;

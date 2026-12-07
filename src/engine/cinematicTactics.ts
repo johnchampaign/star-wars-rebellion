@@ -474,6 +474,18 @@ export function cinematicTopConditionNote(
   G: GameState, c: CombatState, side: Side, theater: Theater, cardId: string,
 ): { text: string; met: boolean } | null {
   const top = ABILITIES[cardId]?.[0];
+  // "Destroy 1 ▲ ground unit" (Intercept, a SPACE card) needs a target the
+  // player may not think to look for: against a fleet that landed no troops it
+  // legally destroys nothing, and the picker offered the Top without a word
+  // (player report #889). Say how many units it could hit.
+  if (top?.kind === 'destroy') {
+    const n = destroyTargets(G, c, side, theater, top).length;
+    const what = `${other(side)} ${top.tier === 'triangle' ? 'triangle ' : ''}${top.theater ? top.theater + ' ' : ''}${top.unitClass === 'structure' ? 'structures' : 'units'}`;
+    return {
+      met: n > 0,
+      text: n > 0 ? `${what} here — ${n} ✓` : `No ${what} here — top would destroy nothing`,
+    };
+  }
   if (!top || top.kind !== 'condDeal') return null;
   const met = condHolds(G, c, side, theater, top.cond);
   if (top.cond === 'more-fighters') {
