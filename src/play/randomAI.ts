@@ -1234,6 +1234,40 @@ function sabotageChokeWeight(G: GameState): number {
   return w;
 }
 
+/** #890 ("the imps just played their research and development although they
+ *  could have activated other leaders ... this mission has to be saved for the
+ *  last possible turn"). Research and Development's second option removes a
+ *  sabotage marker, so an assigned R&D is the Empire's answer to a Sabotage the
+ *  Rebel has not played yet. Revealing it early, with leaders still in the pool,
+ *  throws that answer away for nothing: the project draw is worth the same at
+ *  the end of the Command phase. While on, the Empire keeps an assigned R&D
+ *  face down as long as (a) no Imperial-loyal system is sabotaged yet, (b) the
+ *  Rebel still has a leader on an unrevealed mission and has not passed, and
+ *  (c) the Empire has another worthwhile action. It also breaks ties toward the
+ *  loyal world that builds the most, since the leader stays there and can
+ *  oppose a later attempt. SWR_RND_HOLD=0 off. */
+const RND_HOLD: boolean = (() => {
+  try {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    if (proc?.env?.SWR_RND_HOLD === '0') return false;
+  } catch { /* browser */ }
+  return true;
+})();
+/** Lowest score another action needs for the Empire to play it ahead of a held
+ *  Research and Development (same floor as the last-reserve-leader guard). */
+const RND_HOLD_FLOOR = 5;
+/** Should the Empire keep its assigned Research and Development face down for
+ *  now? `others` is the rest of its scored command actions. Exported for tests. */
+export function empireShouldHoldRnd(G: GameState, others: ReadonlyArray<{ kind: string; score: number }>): boolean {
+  if (!RND_HOLD) return false;
+  if ((G.rebel.leadersOnMissions ?? []).length === 0) return false;
+  if ((G.passedThisCommand ?? []).includes('Rebel')) return false;
+  for (const [sid, ss] of Object.entries(G.map.systems)) {
+    if (ss.sabotage && !ss.destroyed && ss.loyalty === 'imperial' && !G.catalog.systems[sid]?.isRemote) return false;
+  }
+  return others.some((a) => a.kind !== 'pass' && a.score >= RND_HOLD_FLOOR);
+}
+
 /** Cap on the sabotage-clearing bump. 10 lets TWO choked worlds outrank Lure of
  *  the Dark Side (17.2) — losing two production sites really should be the
  *  Empire's top assignment — while a single 1-triangle world (weight 1 -> +1.5)
@@ -2264,6 +2298,12 @@ export function empireMissionTargetScore(G: GameState, missionId: string, target
   // production (player report #199). Strongly prefer a sabotaged Imperial system
   // as the target so Option B cleans it up.
   if (missionId === 'research-and-development' && sysState?.sabotage) s += 25;
+  // With nothing to clear, send the leader to the loyal world that builds the
+  // most: that is where a Sabotage hurts, and a leader standing there can
+  // oppose it (#890, "they did not even do it in corellia"). A tie-break only.
+  if (RND_HOLD && missionId === 'research-and-development' && !sysState?.sabotage) {
+    s += Math.min(3, systemBuildValue(G, 'Empire', targetSysId) * 0.25);
+  }
   // Construct Factory places build-queue units by the target's resource icons AND
   // removes a sabotage marker there before resolving (#468). The AI was building
   // on arbitrary Imperial systems, ignoring sabotaged ones where it would ALSO
@@ -5031,6 +5071,12 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
     }
   }
 
+  // #890: keep Research and Development back as the answer to a Sabotage that
+  // has not landed yet, while there is something else worth doing.
+  if (side === 'Empire' && actions.some((a) => a.kind === 'reveal' && a.missionId === 'research-and-development')) {
+    const others = actions.filter((a) => !(a.kind === 'reveal' && a.missionId === 'research-and-development'));
+    if (empireShouldHoldRnd(G, others)) { actions.length = 0; actions.push(...others); }
+  }
   actions.push({ kind: 'pass', score: PASS_ACTION_SCORE });
   actions.sort((a, b) => b.score - a.score);
   // Return the full sorted list (pass is in there with score 0.5). The executor
