@@ -3186,6 +3186,20 @@ function combatCardsEnabled(side: Side): boolean {
   return true;
 }
 
+/** SWR_ASSIGN_ODDS (#838): when staffing a mission aimed at an enemy LEADER
+ *  (Capture Rebel Operative, Detained, Collect Bounty), price the leader set by
+ *  its odds of winning the roll. These are opposed by construction: the target
+ *  stands in the system and rolls against the attempt. SWR_ASSIGN_OPP's
+ *  tactic-total opportunity cost alone sent General Tagge (1 spec ops die) to
+ *  capture Obi-Wan and Leia while Darth Vader (3 dice) moved four units; the
+ *  roll failed. Adds missionBaseValue x P(success) to each candidate set's
+ *  worth, against the average single opposing leader in play. Default OFF
+ *  pending John's call. =1 turns it on. */
+const ASSIGN_ODDS: boolean = (() => {
+  try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_ASSIGN_ODDS; if (v === '1') return true; if (v === '0') return false; } catch { /* browser */ }
+  return false;
+})();
+
 /** Opt-out for opportunity-cost-aware leader assignment (SWR_ASSIGN_OPP=0).
  *  Default ON. Off restores pure best-skill-first staffing, which spent the
  *  Empire's best activator on a 1-icon intel mission every single game. Flagged
@@ -3425,7 +3439,26 @@ function planAssignment(G: GameState, side: Side): Array<{ missionId: string; le
       const l = G.catalog.leaders[lid];
       return (l?.tacticValues.space ?? 0) + (l?.tacticValues.ground ?? 0);
     };
-    const worth = (set: LeaderId[]) => set.reduce((s, l) => s + pairing(l) - oppCost(l), 0);
+    // SWR_ASSIGN_ODDS: expected mission value of the set against the average
+    // single opposing leader in play (at Assignment the target is still in the
+    // pool, so the specific one is unknown).
+    const oppSide = side === 'Empire' ? G.rebel : G.empire;
+    const opposers = ASSIGN_ODDS && LEADER_TARGETING_MISSIONS.has(missionId) && card.skill
+      ? [...oppSide.leaderPool, ...Object.values(oppSide.leadersOnBoard).flat()] as LeaderId[]
+      : [];
+    const oddsWorth = (set: LeaderId[]): number => {
+      if (opposers.length === 0) return 0;
+      const a = phases.totalSkill(G, set, card.skill!);
+      const att = missionRollDist(G, a.major, a.minor);
+      let p = 0;
+      for (const ol of opposers) {
+        const o = phases.totalSkill(G, [ol], card.skill!);
+        const opp = missionRollDist(G, o.major, o.minor);
+        for (let i = 0; i < att.length; i++) for (let k = 0; k < opp.length && k < i; k++) p += att[i] * opp[k];
+      }
+      return missionBaseValue(missionId, side) * p / opposers.length;
+    };
+    const worth = (set: LeaderId[]) => set.reduce((s, l) => s + pairing(l) - oppCost(l), 0) + oddsWorth(set);
     const alternatives = [];
     if (ASSIGN_OPPORTUNITY_COST) {
       alternatives.push(greedy([...ranked].sort((a, b) =>

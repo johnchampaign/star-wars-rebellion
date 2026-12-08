@@ -31,6 +31,10 @@ const args = (() => {
     else if (k === '--verbose' || k === '-v') out.verbose = true;
     else if (k === '--max-rounds') out.maxRounds = parseInt(a[++i], 10);
     else if (k === '--deterministic') out.deterministic = true;
+    // Keep only these log kinds in the per-game JSON (comma list). A full game
+    // log is ~1 MB, mostly state snapshots; a 1200-game screen that only needs
+    // a few event kinds otherwise writes over a gigabyte.
+    else if (k === '--log-kinds') out.logKinds = new Set(a[++i].split(','));
     // Rise of the Empire. WITHOUT this the harness runs the BASE game, so no
     // expansion content exists to measure — no DSUC, no Shield Bunkers, no RoE
     // units or missions. Every A/B run here before this flag existed was a
@@ -428,7 +432,7 @@ for (let i = 0; i < args.games; i++) {
     logEntries: r.logEntries,
     metrics: r.metrics,
     spread: r.spread,
-    log: r.log,
+    log: args.logKinds ? r.log.filter((e) => args.logKinds.has(e.kind)) : r.log,
   }, null, 2));
 
   // Progress line.
