@@ -603,7 +603,11 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
         </div>
       )}
 
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12, minHeight: 0 }}>
+      {/* Each theater is as tall as its units need and never shrinks; when the
+          two together are taller than the screen, the whole board scrolls (the
+          outer box above). A scroll box inside each theater left both cramped
+          and nested one scrolling area inside another (#887). */}
+      <div style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
         <TheaterPanel
           G={G} c={c} theater="space" humanSide={humanSide}
           attacker={attacker} defender={defender}
@@ -630,6 +634,9 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
         border: `2px solid ${decisionSide ? SIDE_COLOR[decisionSide] : '#3a3d44'}`,
         minHeight: 110,
         flexShrink: 0, maxHeight: '65dvh',
+        // Pinned to the bottom of the screen while the theaters scroll behind
+        // it, so the current decision is never below the fold (#887).
+        position: 'sticky', bottom: 0, zIndex: 5,
         overflowY: 'auto', WebkitOverflowScrolling: 'touch',
       }}>
         {waitingForAI && (
@@ -952,16 +959,16 @@ function TheaterPanel({ G, c, theater, attacker, defender, dice, prevented, roll
 
   return (
     <div style={{
-      flex: 1, background: '#15171c', borderRadius: 6, border: '1px solid #2a2d34',
-      padding: 10, display: 'flex', flexDirection: 'column', minHeight: 0,
+      flex: '1 0 auto', background: '#15171c', borderRadius: 6, border: '1px solid #2a2d34',
+      padding: 10, display: 'flex', flexDirection: 'column',
     }}>
       <div style={{ fontSize: 11, color: '#888', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>
         {theater} theater{empty ? ' — (no units)' : ''}
       </div>
-      {/* The theaters share the screen height with the decision strip, so a
-          big fleet can be taller than its theater. Scroll inside the panel
-          rather than spilling the damage lanes over the theater below (#884). */}
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, minHeight: 0, overflowY: 'auto', alignItems: 'start' }}>
+      {/* A big fleet's damage lanes are taller than a share of the screen. The
+          panel grows to fit them, so they can't spill over the theater below
+          (#884) and need no scroll box of their own (#887). */}
+      <div style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'start' }}>
         <SidePanel
           G={G}
           side={attacker}
