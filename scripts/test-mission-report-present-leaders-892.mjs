@@ -66,5 +66,62 @@ if (rep) {
     `${JSON.stringify(rep.opposerLeaders)} ${rep.opposerDice?.count}`);
 }
 
+// Follow-up raised on #892: (1) a CAPTURED leader is "treated as if it is not
+// in the system" and adds icons only when a mission is attempted against it
+// (RR p.8 / Captured Leaders); (2) a leader turned by Lure of the Dark Side
+// rolls for the Empire.
+console.log('[ #892 follow-up: captured leaders sit out; a turned leader rolls for the Empire ]');
+function fresh(seed) {
+  const H = createGame(data, { seed, autoSetupUnits: true });
+  H.phase = 'Command'; H.currentPlayer = 'Empire'; H.passedThisCommand = [];
+  const ens = (f, lid) => { if (!f.leaderPool.includes(lid) && !Object.values(f.leadersOnBoard).some((a) => a.includes(lid))) f.leaderPool.push(lid); };
+  for (const lid of ['chewbacca', 'han-solo']) ens(H.rebel, lid);
+  ens(H.empire, 'darth-vader');
+  return H;
+}
+{
+  // Chewbacca (specOps 3) captured at Kashyyyk; Han (specOps 2) free there.
+  // Vader attempts a specOps mission NOT against a captured leader there.
+  const H = fresh(8921);
+  M.placeLeader(H, 'Rebel', 'chewbacca', SYS);
+  M.placeLeader(H, 'Rebel', 'han-solo', SYS);
+  M.captureLeader(H, 'chewbacca', 'captured', { deferAutoRescue: true });
+  const plain = Object.values(H.catalog.missions).find((m) => m.side === 'Empire' && m.skill === 'specOps'
+    && !m.rulesText.toLowerCase().includes('captured leader') && /attempt in any system/i.test(m.rulesText));
+  check('found a plain Empire specOps mission to probe with', !!plain);
+  if (plain) {
+    if (!H.empire.missionHand.includes(plain.id)) H.empire.missionHand.push(plain.id);
+    H.empire.leadersOnMissions.push({ missionId: plain.id, leaderIds: ['darth-vader'] });
+    const rr = phases.revealMission(H, 'Empire', plain.id, SYS);
+    check(`reveal ${plain.id} ok`, rr.ok, rr.reason);
+    if (H.pendingChoice?.kind === 'OpposeMission') phases.resolveOpposition(H, null);
+    const rp = (H.missionReports ?? []).find((x) => x.missionId === plain.id);
+    check('captured Chewbacca does not oppose; only Han (2 dice) does',
+      JSON.stringify(rp?.opposerLeaders) === '["han-solo"]' && rp?.opposerDice?.count === 2,
+      `${JSON.stringify(rp?.opposerLeaders)} ${rp?.opposerDice?.count}`);
+  }
+}
+{
+  // Chewbacca turned to the Empire at Kashyyyk; Vader attempts there. The
+  // Empire roll counts Vader 3 + Chewbacca 3.
+  const H = fresh(8922);
+  M.placeLeader(H, 'Rebel', 'chewbacca', SYS);
+  M.placeLeader(H, 'Rebel', 'han-solo', SYS);
+  M.captureLeader(H, 'chewbacca', 'captured', { deferAutoRescue: true });
+  check('Chewbacca turned to the Empire', M.flipLeaderToImperial(H, 'chewbacca'));
+  const plain = Object.values(H.catalog.missions).find((m) => m.side === 'Empire' && m.skill === 'specOps'
+    && !m.rulesText.toLowerCase().includes('captured leader') && /attempt in any system/i.test(m.rulesText));
+  if (plain) {
+    if (!H.empire.missionHand.includes(plain.id)) H.empire.missionHand.push(plain.id);
+    H.empire.leadersOnMissions.push({ missionId: plain.id, leaderIds: ['darth-vader'] });
+    phases.revealMission(H, 'Empire', plain.id, SYS);
+    if (H.pendingChoice?.kind === 'OpposeMission') phases.resolveOpposition(H, null);
+    const rp = (H.missionReports ?? []).find((x) => x.missionId === plain.id);
+    check('turned Chewbacca adds his 3 icons to the Empire roll (6 dice)', rp?.attackerDice?.count === 6, String(rp?.attackerDice?.count));
+    check('and he is listed on the Empire side, tagged as already there',
+      !!rp?.attackerLeaders.includes('chewbacca') && !rp?.assignedLeaders?.includes('chewbacca'), JSON.stringify(rp?.attackerLeaders));
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
