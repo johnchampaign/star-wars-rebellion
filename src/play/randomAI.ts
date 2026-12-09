@@ -3193,11 +3193,12 @@ function combatCardsEnabled(side: Side): boolean {
  *  tactic-total opportunity cost alone sent General Tagge (1 spec ops die) to
  *  capture Obi-Wan and Leia while Darth Vader (3 dice) moved four units; the
  *  roll failed. Adds missionBaseValue x P(success) to each candidate set's
- *  worth, against the average single opposing leader in play. Default OFF
- *  pending John's call. =1 turns it on. */
+ *  worth, against the average single opposing leader in play. Default ON
+ *  since 2026-12-08 (John), after a self-play screen that was slightly
+ *  negative but not significant (docs/ab-levers.md). =0 is the counterfactual. */
 const ASSIGN_ODDS: boolean = (() => {
   try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_ASSIGN_ODDS; if (v === '1') return true; if (v === '0') return false; } catch { /* browser */ }
-  return false;
+  return true;
 })();
 
 /** Opt-out for opportunity-cost-aware leader assignment (SWR_ASSIGN_OPP=0).
