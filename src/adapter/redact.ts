@@ -44,6 +44,15 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   // Missions are public once revealed/resolved. Face-down assignment uses the
   // separate 'mission' / 'assign-leader' / 'choice-request' kinds (NOT listed).
   'reveal-mission', 'mission-roll', 'mission-unopposed', 'mission-discard',
+  // Every other way a mission card reaches a discard pile. RR "Discarding":
+  // discards sit FACEUP and "players can look at cards in the discard piles at
+  // any time", and the discard viewer is rebuilt from these log entries. They
+  // were dropped by default-deny, so online the Rebel was never told which of
+  // their own missions Stolen Intel took (it is logged under the Empire's
+  // side), and neither seat saw the other's hand-limit discards or a fired
+  // Subversion (#891).
+  'stolen-intel-discard', 'stolen-intel-no-target', 'mission-hand-trim',
+  'subversion-trigger',
   // A played action card is faceup — RR "Action Cards": "When a player uses an
   // action card, he flips the card faceup, resolves its ability, and then
   // returns it to the game box." Default-deny had been dropping this from the

@@ -51,6 +51,8 @@ const fixture = {
     { kind: 'draw-mission', side: 'Empire', payload: { missionId: 'EMPIRESECRET-d' } }, // Empire's own draw → kept for Empire, dropped for Rebel
     { kind: 'draw-mission', side: 'Rebel', payload: { missionId: 'REBELSECRET-d' } },   // Rebel's own draw → kept for Rebel, dropped for Empire
     { kind: 'combat-begin', payload: { systemId: BASE } },                              // public KIND but names the hidden base → scrubbed for Empire
+    { kind: 'stolen-intel-discard', side: 'Empire', payload: { missionId: 'STOLEN-CARD' } }, // faceup discard from the Rebel hand → public (#891)
+    { kind: 'mission-hand-trim', side: 'Empire', payload: { missionId: 'TRIMMED-CARD' } },     // faceup hand-limit discard → public (#891)
     { kind: 'cinematic-tactic-play', side: 'Rebel', payload: { cardId: 'cin-rebel-space-escort', ability: 'primary', theater: 'space' } }, // revealed card → public (#794)
   ],
   rebel: faction('Rebel', 'REBELSECRET'),
@@ -69,6 +71,8 @@ check('log drops the codec/state snapshot', !e.turnLog.some((x) => x.kind === 's
 check('log drops the base pick (Empire)', !e.turnLog.some((x) => x.kind === 'pick-rebel-base'));
 check('log drops opponent private draw (Empire)', !e.turnLog.some((x) => JSON.stringify(x).includes('REBELSECRET')));
 check('log keeps own private draw (Empire)', e.turnLog.some((x) => JSON.stringify(x).includes('EMPIRESECRET-d')));
+check('Rebel log names the mission Stolen Intel discarded (#891)', redactStateForViewer(fixture, 'Rebel').turnLog.some((x) => x.kind === 'stolen-intel-discard' && (x.payload as { missionId?: string })?.missionId === 'STOLEN-CARD'));
+check('Rebel log keeps the Empire hand-limit discard (#891)', redactStateForViewer(fixture, 'Rebel').turnLog.some((x) => x.kind === 'mission-hand-trim'));
 check('log keeps opponent revealed cinematic tactic (Empire, #794)', e.turnLog.some((x) => x.kind === 'cinematic-tactic-play' && x.side === 'Rebel'));
 check('log scrubs base-named public event (Empire)', !e.turnLog.some((x) => x.kind === 'combat-begin'));
 check('probe deck masked (count kept)', e.probeDeck.length === 3 && e.probeDeck.every((x) => x === HIDDEN));

@@ -12715,6 +12715,14 @@ function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side;
                 // information in the Log"). Spelled out rather than dumped as
                 // a JSON payload — it's the whole point of the mission.
                 <ProbeResultEntry G={G} payload={entry.payload as { systemId?: string; isBase?: boolean }} />
+              ) : (entry.kind === 'stolen-intel-discard' || entry.kind === 'mission-hand-trim') && entry.payload ? (
+                // The card's name, not its id: a discard is faceup, and the
+                // Rebel needs to read which mission Stolen Intel took (#891).
+                <span style={{ color: '#ffd54a', marginLeft: 4 }}>
+                  {entry.kind === 'stolen-intel-discard' ? 'discarded from the Rebel hand: ' : 'discarded: '}
+                  {G.catalog.missions[(entry.payload as { missionId?: string }).missionId ?? '']?.name
+                    ?? (entry.payload as { missionId?: string }).missionId ?? '?'}
+                </span>
               ) : entry.kind === 'interrogation-reveal' && entry.payload ? (
                 // Card names, not ids — this is intel the player reads (#620).
                 <span style={{ color: '#ffd54a', marginLeft: 4 }}>
