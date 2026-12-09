@@ -2222,7 +2222,11 @@ function finalizeMissionRoll(
     missionId: pm.missionId,
     resolverSide: pm.resolverSide,
     targetSystemId: pm.targetSystemId,
-    attackerLeaders: [...pm.leaderIds] as LeaderId[],
+    // Every leader whose icons rolled, not just the ones assigned to the card
+    // (#892): a leader already in the system adds dice too (RR p.8), and a
+    // panel listing only the assigned pair read as "3 icons rolled 8 dice".
+    attackerLeaders: attemptingLeadersAt(G, pm.resolverSide, pm.targetSystemId, pm.leaderIds as LeaderId[]),
+    assignedLeaders: [...pm.leaderIds] as LeaderId[],
     opposerSide: c.opposerSide,
     opposerLeaders: [...oppLeaderIds] as LeaderId[],
     skill,

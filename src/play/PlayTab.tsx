@@ -7902,6 +7902,11 @@ function MissionReportModal({ G, report, onDismiss }: {
                   )}
                   <div style={{ fontSize: 11, marginTop: 2, color: '#e8e8ea' }}>{ldr?.name ?? lid}</div>
                   <div style={{ fontSize: 10, color: '#888' }}>{report.skill} {match}</div>
+                  {/* #892: a leader who was already in the system rolls too
+                      (RR p.8) — say so, or the dice count looks wrong. */}
+                  {align === 'left' && report.assignedLeaders && !report.assignedLeaders.includes(lid as LeaderId) && (
+                    <div style={{ fontSize: 10, color: '#ffd54a' }}>already here</div>
+                  )}
                 </div>
               );
             })

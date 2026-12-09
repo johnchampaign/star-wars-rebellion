@@ -2021,7 +2021,8 @@ export type MissionResolutionReport = {
   missionId: string;
   resolverSide: Side;
   targetSystemId: SystemId;
-  attackerLeaders: LeaderId[];
+  attackerLeaders: LeaderId[];       // every resolver leader whose icons rolled (assigned + already in the system)
+  assignedLeaders?: LeaderId[];      // the subset assigned to the mission card; absent on older reports
   opposerSide: Side;
   opposerLeaders: LeaderId[];        // any opposer leaders at the target after the send-from-pool choice
   skill: string;
