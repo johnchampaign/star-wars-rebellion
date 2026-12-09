@@ -5,6 +5,7 @@
 import type { GameClientApi } from 'digital-boardgame-framework/client';
 import type { GameState } from '../engine/types';
 import type { RebellionAction } from '../adapter/rebellionAction';
+import { viewCursorQuery, mergeView, type ViewCache } from './viewDelta';
 
 async function asJson(r: Response): Promise<any> {
   const j = await r.json().catch(() => ({}));
@@ -20,16 +21,29 @@ export function makeGameClient(
 ): GameClientApi<GameState, RebellionAction> {
   const base = `/api/games/${encodeURIComponent(gameId)}`;
   const q = `?t=${encodeURIComponent(token)}`;
+  // What earlier responses gave us (static catalog + log so far). Polls and
+  // moves send a cursor for it and get back only what's new (viewDelta.ts).
+  // Each request remembers the cache its cursor described, so an out-of-order
+  // response still rebuilds onto the right base.
+  let cache: ViewCache = { log: [] };
+  const withView = (path: string, init?: RequestInit) => {
+    const sent = cache;
+    return fetch(`${path}${q}${viewCursorQuery(sent)}`, init).then(asJson).then((r) => {
+      const merged = mergeView(r, sent);
+      if (merged.cache) cache = merged.cache;
+      return merged.result;
+    });
+  };
   return {
     // Routes return the framework ViewResult/array shapes directly.
-    fetch: () => fetch(`${base}${q}`).then(asJson).then((r) => { onFetched?.(r); return r; }),
+    fetch: () => withView(base).then((r) => { onFetched?.(r); return r; }),
     legalActions: () => fetch(`${base}/legal${q}`).then(asJson),
     submit: (action) =>
-      fetch(`${base}/submit${q}`, {
+      withView(`${base}/submit`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action, identityToken: getIdentityToken?.() }),
-      }).then(asJson),
+      }),
     report: (body) =>
       fetch(`${base}/report${q}`, {
         method: 'POST',

@@ -6,6 +6,7 @@
 
 import { makeServer, advanceAIAndStore, recordTurnTiming, currentActorOf, json, fail, type Env } from '../../../_lib/gameServer';
 import type { RebellionAction } from '../../../../src/adapter/rebellionAction';
+import { trimView } from '../../../../src/online/viewDelta';
 
 interface SubmitBody {
   action: RebellionAction;
@@ -37,7 +38,8 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
       const a = currentActorOf(result);
       waitUntil(recordTurnTiming(deps.supabase, id, a, !!(a && result.view.aiSides?.includes(a))));
     }
-    return json(result);
+    // Only what this client doesn't have yet (src/online/viewDelta.ts).
+    return json(trimView(result, new URL(request.url)));
   } catch (e) {
     return fail(e);
   }
