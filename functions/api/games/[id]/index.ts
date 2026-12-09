@@ -6,6 +6,7 @@ import {
   makeServer, recordTurnTiming, currentActorOf, reclaimSeat, isSideAbandoned, otherSide,
   advanceAIAndStore, json, fail, type Env,
 } from '../../../_lib/gameServer';
+import { trimView } from '../../../../src/online/viewDelta';
 import type { Side } from '../../../../src/types';
 
 export const onRequestGet: PagesFunction<Env> = async (ctx) => {
@@ -48,7 +49,8 @@ export const onRequestGet: PagesFunction<Env> = async (ctx) => {
       you && !r.yourTurn && !r.gameOver
         ? await isSideAbandoned(deps.supabase, id, otherSide(you), env)
         : false;
-    return json({ ...r, opponentAbandoned });
+    // Only what this client doesn't have yet (src/online/viewDelta.ts).
+    return json(trimView({ ...r, opponentAbandoned }, new URL(request.url)));
   } catch (e) {
     return fail(e);
   }
