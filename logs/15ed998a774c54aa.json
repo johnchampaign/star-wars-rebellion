@@ -1,0 +1,3603 @@
+{
+  "schemaVersion": 2,
+  "gameId": "9nke792q9y8rueri",
+  "meta": {
+    "seed": 618360659,
+    "expansion": {
+      "enabled": false,
+      "roeUnits": false,
+      "roeMissions": false,
+      "roeMissionsRebel": false,
+      "roeMissionsEmpire": false,
+      "cinematicCombat": false
+    },
+    "players": {
+      "Rebel": "human",
+      "Empire": "human"
+    },
+    "encodedAt": "2026-12-10T01:13:32.160Z",
+    "source": "online-game",
+    "outcome": {
+      "winner": "Rebel",
+      "reason": "resignation",
+      "rounds": 2
+    }
+  },
+  "timeline": [
+    {
+      "turn": 1,
+      "snapshot": null,
+      "events": [
+        {
+          "seq": 0,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup",
+          "payload": {
+            "seed": 618360659,
+            "rebelLoyalty": [
+              "mon-calamari",
+              "kashyyyk",
+              "naboo"
+            ],
+            "imperialLoyalty": [
+              "rodia",
+              "corellia",
+              "mygeeto",
+              "mandalore",
+              "mustafar"
+            ],
+            "baseSystem": "toydaria",
+            "probesRemovedForSetup": [
+              "probe-rodia",
+              "probe-corellia",
+              "probe-mygeeto",
+              "probe-mandalore",
+              "probe-mustafar"
+            ]
+          }
+        },
+        {
+          "seq": 1,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "corellia",
+            "unit": "s100001"
+          },
+          "at": 1796615793675
+        },
+        {
+          "seq": 2,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "coruscant",
+            "unit": "s100002"
+          },
+          "at": 1796615795680
+        },
+        {
+          "seq": 3,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "mustafar",
+            "unit": "s100003"
+          },
+          "at": 1796615796984
+        },
+        {
+          "seq": 4,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "mandalore",
+            "unit": "s100004"
+          },
+          "at": 1796615797799
+        },
+        {
+          "seq": 5,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "mygeeto",
+            "unit": "s100005"
+          },
+          "at": 1796615798889
+        },
+        {
+          "seq": 6,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "rodia",
+            "unit": "s100006"
+          },
+          "at": 1796615799738
+        },
+        {
+          "seq": 7,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "assault-carrier",
+            "systemId": "mustafar",
+            "unit": "s100007"
+          },
+          "at": 1796616350560
+        },
+        {
+          "seq": 8,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mustafar",
+            "unit": "s100008"
+          },
+          "at": 1796616381584
+        },
+        {
+          "seq": 9,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "assault-carrier",
+            "systemId": "mygeeto",
+            "unit": "s100009"
+          },
+          "at": 1796616420014
+        },
+        {
+          "seq": 10,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mygeeto",
+            "unit": "s100010"
+          },
+          "at": 1796616430426
+        },
+        {
+          "seq": 11,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "star-destroyer",
+            "systemId": "corellia",
+            "unit": "s100011"
+          },
+          "at": 1796616477724
+        },
+        {
+          "seq": 12,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "corellia",
+            "unit": "s100012"
+          },
+          "at": 1796616484724
+        },
+        {
+          "seq": 13,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "assault-carrier",
+            "systemId": "rodia",
+            "unit": "s100013"
+          },
+          "at": 1796616642056
+        },
+        {
+          "seq": 14,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "rodia",
+            "unit": "s100014"
+          },
+          "at": 1796616649460
+        },
+        {
+          "seq": 15,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "star-destroyer",
+            "systemId": "rodia",
+            "unit": "s100015"
+          },
+          "at": 1796616663770
+        },
+        {
+          "seq": 16,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "rodia",
+            "unit": "s100016"
+          },
+          "at": 1796616666708
+        },
+        {
+          "seq": 17,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "star-destroyer",
+            "systemId": "mandalore",
+            "unit": "s100017"
+          },
+          "at": 1796616704613
+        },
+        {
+          "seq": 18,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mandalore",
+            "unit": "s100018"
+          },
+          "at": 1796616710798
+        },
+        {
+          "seq": 19,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "death-star",
+            "systemId": "mandalore",
+            "unit": "s100019"
+          },
+          "at": 1796616746954
+        },
+        {
+          "seq": 20,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "mandalore",
+            "unit": "s100020"
+          },
+          "at": 1796616752841
+        },
+        {
+          "seq": 21,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "mandalore",
+            "unit": "s100021"
+          },
+          "at": 1796616767127
+        },
+        {
+          "seq": 22,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "mandalore",
+            "unit": "s100022"
+          },
+          "at": 1796616771589
+        },
+        {
+          "seq": 23,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "at-st",
+            "systemId": "mandalore",
+            "unit": "s100023"
+          },
+          "at": 1796616774680
+        },
+        {
+          "seq": 24,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "at-at",
+            "systemId": "mandalore",
+            "unit": "s100024"
+          },
+          "at": 1796616776913
+        },
+        {
+          "seq": 25,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "at-st",
+            "systemId": "rodia",
+            "unit": "s100025"
+          },
+          "at": 1796616792434
+        },
+        {
+          "seq": 26,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "at-st",
+            "systemId": "mandalore",
+            "unit": "s100026"
+          },
+          "at": 1796616801332
+        },
+        {
+          "seq": 27,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "at-st",
+            "systemId": "mygeeto",
+            "unit": "s100027"
+          },
+          "at": 1796616822565
+        },
+        {
+          "seq": 28,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "at-st",
+            "systemId": "corellia",
+            "unit": "s100028"
+          },
+          "at": 1796616830253
+        },
+        {
+          "seq": 29,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "coruscant",
+            "unit": "s100029"
+          },
+          "at": 1796616890742
+        },
+        {
+          "seq": 30,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "rodia",
+            "unit": "s100030"
+          },
+          "at": 1796616912137
+        },
+        {
+          "seq": 31,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "rodia",
+            "unit": "s100031"
+          },
+          "at": 1796616913600
+        },
+        {
+          "seq": 32,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mandalore",
+            "unit": "s100032"
+          },
+          "at": 1796616916320
+        },
+        {
+          "seq": 33,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mandalore",
+            "unit": "s100033"
+          },
+          "at": 1796616917540
+        },
+        {
+          "seq": 34,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mandalore",
+            "unit": "s100034"
+          },
+          "at": 1796616918903
+        },
+        {
+          "seq": 35,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mandalore",
+            "unit": "s100035"
+          },
+          "at": 1796616920113
+        },
+        {
+          "seq": 36,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mandalore",
+            "unit": "s100036"
+          },
+          "at": 1796616941229
+        },
+        {
+          "seq": 37,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mandalore",
+            "unit": "s100037"
+          },
+          "at": 1796616942145
+        },
+        {
+          "seq": 38,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "pick-rebel-base",
+          "side": "Rebel",
+          "payload": {
+            "systemId": "kessel"
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 39,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "setup-auto-fill",
+          "side": "Rebel",
+          "at": 1796616976053
+        },
+        {
+          "seq": 40,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "draw-mission",
+          "side": "Rebel",
+          "payload": {
+            "count": 2,
+            "missionIds": [
+              "demolition",
+              "establish-trade-relations"
+            ]
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 41,
+          "turn": 1,
+          "phase": "Setup",
+          "kind": "draw-mission",
+          "side": "Empire",
+          "payload": {
+            "count": 2,
+            "missionIds": [
+              "imperial-propaganda",
+              "intercept-transmissions"
+            ]
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 42,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "phase",
+          "payload": {
+            "phase": "Assignment",
+            "via": "setup-complete"
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 44,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "choice-request",
+          "side": "Rebel",
+          "payload": {
+            "kind": "AttachRingPick",
+            "cardId": "resourceful-astromech",
+            "ringId": "r2d2",
+            "candidates": [
+              "general-rieekan",
+              "jan-dodonna",
+              "mon-mothma",
+              "princess-leia"
+            ]
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 45,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "ring-attach",
+          "payload": {
+            "leaderId": "general-rieekan",
+            "ring": "r2d2"
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 46,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "action-card-play",
+          "side": "Rebel",
+          "payload": {
+            "cardId": "resourceful-astromech",
+            "leaderId": "general-rieekan",
+            "systemId": null,
+            "timing": "attach-ring"
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 47,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "establish-trade-relations",
+            "leaderIds": [
+              "mon-mothma"
+            ]
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 48,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "build-alliance",
+            "leaderIds": [
+              "princess-leia"
+            ]
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 49,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "infiltration",
+            "leaderIds": [
+              "jan-dodonna"
+            ]
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 50,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "sabotage",
+            "leaderIds": [
+              "general-rieekan"
+            ]
+          },
+          "at": 1796616976053
+        },
+        {
+          "seq": 51,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "skip-assignment",
+          "side": "Rebel",
+          "at": 1796616976053
+        },
+        {
+          "seq": 52,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Empire",
+          "payload": {
+            "missionId": "imperial-propaganda",
+            "leaderIds": [
+              "darth-vader"
+            ]
+          },
+          "at": 1796626496007
+        },
+        {
+          "seq": 53,
+          "turn": 1,
+          "phase": "Assignment",
+          "kind": "skip-assignment",
+          "side": "Empire",
+          "at": 1796633595058
+        },
+        {
+          "seq": 54,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "phase",
+          "payload": {
+            "phase": "Command"
+          },
+          "at": 1796633595058
+        },
+        {
+          "seq": 55,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Rebel",
+          "payload": {
+            "leaderId": "mon-mothma",
+            "systemId": "utapau"
+          },
+          "at": 1796633633989
+        },
+        {
+          "seq": 56,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "reveal-mission",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "establish-trade-relations",
+            "targetSystemId": "utapau",
+            "isAttempt": true
+          },
+          "at": 1796633633989
+        },
+        {
+          "seq": 57,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "OpposeMission",
+            "missionId": "establish-trade-relations",
+            "attackerDice": 3,
+            "existing": [],
+            "poolSize": 3
+          },
+          "at": 1796633633989
+        },
+        {
+          "seq": 58,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-unopposed",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "establish-trade-relations",
+            "result": "auto-success"
+          },
+          "at": 1796633649987
+        },
+        {
+          "seq": 59,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "gain-loyalty",
+          "side": "Rebel",
+          "payload": {
+            "systemId": "utapau",
+            "newLoyalty": "rebel"
+          },
+          "at": 1796633649987
+        },
+        {
+          "seq": 60,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "establish-trade-relations",
+          "side": "Rebel",
+          "payload": {
+            "systemId": "utapau",
+            "loyalty": 1
+          },
+          "at": 1796633649987
+        },
+        {
+          "seq": 61,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Rebel",
+          "payload": {
+            "kind": "BuildFromIconsPick",
+            "systemId": "utapau",
+            "label": "Establish Trade Relations",
+            "iconCount": 2
+          },
+          "at": 1796633649987
+        },
+        {
+          "seq": 62,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "build-queue",
+          "side": "Rebel",
+          "payload": {
+            "typeId": "corellian-corvette",
+            "slot": 3,
+            "sourceSystemId": "utapau"
+          },
+          "at": 1796633670113
+        },
+        {
+          "seq": 63,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "build-queue",
+          "side": "Rebel",
+          "payload": {
+            "typeId": "mon-cala-cruiser",
+            "slot": 3,
+            "sourceSystemId": "utapau"
+          },
+          "at": 1796633670113
+        },
+        {
+          "seq": 64,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "build-from-icons",
+          "side": "Rebel",
+          "payload": {
+            "systemId": "utapau",
+            "label": "Establish Trade Relations",
+            "added": 2,
+            "picks": [
+              "corellian-corvette",
+              "mon-cala-cruiser"
+            ]
+          },
+          "at": 1796633670113
+        },
+        {
+          "seq": 65,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-discard",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "establish-trade-relations"
+          },
+          "at": 1796633670113
+        },
+        {
+          "seq": 66,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "general-tagge",
+            "systemId": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 67,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100004",
+            "typeId": "stormtrooper",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 68,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "subjugated",
+          "payload": {
+            "systemId": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 69,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100020",
+            "typeId": "stormtrooper",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 70,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100018",
+            "typeId": "tie-fighter",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 71,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100032",
+            "typeId": "tie-fighter",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 72,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100033",
+            "typeId": "tie-fighter",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 73,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100034",
+            "typeId": "tie-fighter",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 74,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100035",
+            "typeId": "tie-fighter",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 75,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100036",
+            "typeId": "tie-fighter",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 76,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100019",
+            "typeId": "death-star",
+            "from": "mandalore",
+            "to": "kashyyyk"
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 77,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "activate-system",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "general-tagge",
+            "targetSystemId": "kashyyyk",
+            "orders": 1,
+            "unitsMoved": 9
+          },
+          "at": 1796633898175
+        },
+        {
+          "seq": 78,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Rebel",
+          "payload": {
+            "leaderId": "princess-leia",
+            "systemId": "geonosis"
+          },
+          "at": 1796633928183
+        },
+        {
+          "seq": 79,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "reveal-mission",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "build-alliance",
+            "targetSystemId": "geonosis",
+            "isAttempt": true
+          },
+          "at": 1796633928183
+        },
+        {
+          "seq": 80,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "OpposeMission",
+            "missionId": "build-alliance",
+            "attackerDice": 2,
+            "existing": [],
+            "poolSize": 2
+          },
+          "at": 1796633928183
+        },
+        {
+          "seq": 81,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-unopposed",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "build-alliance",
+            "result": "auto-success"
+          },
+          "at": 1796634143708
+        },
+        {
+          "seq": 82,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "gain-loyalty",
+          "side": "Rebel",
+          "payload": {
+            "systemId": "geonosis",
+            "newLoyalty": "rebel"
+          },
+          "at": 1796634143708
+        },
+        {
+          "seq": 83,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-return-to-hand",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "build-alliance",
+            "onFail": false
+          },
+          "at": 1796634143708
+        },
+        {
+          "seq": 84,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "grand-moff-tarkin",
+            "systemId": "geonosis"
+          },
+          "at": 1796857302626
+        },
+        {
+          "seq": 85,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100013",
+            "typeId": "assault-carrier",
+            "from": "rodia",
+            "to": "geonosis"
+          },
+          "at": 1796857302626
+        },
+        {
+          "seq": 86,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100006",
+            "typeId": "stormtrooper",
+            "from": "rodia",
+            "to": "geonosis"
+          },
+          "at": 1796857302626
+        },
+        {
+          "seq": 87,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "subjugated",
+          "payload": {
+            "systemId": "geonosis"
+          },
+          "at": 1796857302626
+        },
+        {
+          "seq": 88,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100014",
+            "typeId": "stormtrooper",
+            "from": "rodia",
+            "to": "geonosis"
+          },
+          "at": 1796857302626
+        },
+        {
+          "seq": 89,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100030",
+            "typeId": "tie-fighter",
+            "from": "rodia",
+            "to": "geonosis"
+          },
+          "at": 1796857302626
+        },
+        {
+          "seq": 90,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "activate-system",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "grand-moff-tarkin",
+            "targetSystemId": "geonosis",
+            "orders": 1,
+            "unitsMoved": 4
+          },
+          "at": 1796857302626
+        },
+        {
+          "seq": 91,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Rebel",
+          "payload": {
+            "leaderId": "general-rieekan",
+            "systemId": "rodia"
+          },
+          "at": 1796857354567
+        },
+        {
+          "seq": 92,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "reveal-mission",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "sabotage",
+            "targetSystemId": "rodia",
+            "isAttempt": true
+          },
+          "at": 1796857354567
+        },
+        {
+          "seq": 93,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "OpposeMission",
+            "missionId": "sabotage",
+            "attackerDice": 1,
+            "existing": [],
+            "poolSize": 1
+          },
+          "at": 1796857354567
+        },
+        {
+          "seq": 94,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-unopposed",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "sabotage",
+            "result": "auto-success"
+          },
+          "at": 1796857373030
+        },
+        {
+          "seq": 95,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "sabotage-place-marker",
+          "side": "Rebel",
+          "payload": {
+            "systemId": "rodia"
+          },
+          "at": 1796857373030
+        },
+        {
+          "seq": 96,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-return-to-hand",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "sabotage",
+            "onFail": false
+          },
+          "at": 1796857373030
+        },
+        {
+          "seq": 97,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "emperor-palpatine",
+            "systemId": "sullust"
+          },
+          "at": 1796857833945
+        },
+        {
+          "seq": 98,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100003",
+            "typeId": "stormtrooper",
+            "from": "mustafar",
+            "to": "sullust"
+          },
+          "at": 1796857833945
+        },
+        {
+          "seq": 99,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "subjugated",
+          "payload": {
+            "systemId": "sullust"
+          },
+          "at": 1796857833945
+        },
+        {
+          "seq": 100,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100007",
+            "typeId": "assault-carrier",
+            "from": "mustafar",
+            "to": "sullust"
+          },
+          "at": 1796857833945
+        },
+        {
+          "seq": 101,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100008",
+            "typeId": "tie-fighter",
+            "from": "mustafar",
+            "to": "sullust"
+          },
+          "at": 1796857833945
+        },
+        {
+          "seq": 102,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "activate-system",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "emperor-palpatine",
+            "targetSystemId": "sullust",
+            "orders": 1,
+            "unitsMoved": 3
+          },
+          "at": 1796857833945
+        },
+        {
+          "seq": 103,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Rebel",
+          "payload": {
+            "leaderId": "jan-dodonna",
+            "systemId": "mygeeto"
+          },
+          "at": 1796857853871
+        },
+        {
+          "seq": 104,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "reveal-mission",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "infiltration",
+            "targetSystemId": "mygeeto",
+            "isAttempt": true
+          },
+          "at": 1796857853871
+        },
+        {
+          "seq": 105,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "OpposeMission",
+            "missionId": "infiltration",
+            "attackerDice": 2,
+            "existing": [],
+            "poolSize": 0
+          },
+          "at": 1796857853871
+        },
+        {
+          "seq": 106,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-unopposed",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "infiltration",
+            "result": "auto-success"
+          },
+          "at": 1796857872518
+        },
+        {
+          "seq": 107,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Rebel",
+          "payload": {
+            "kind": "InfiltrationPick",
+            "candidates": [
+              "cut-supply-lines-1",
+              "crippling-blow-1"
+            ]
+          },
+          "at": 1796857872518
+        },
+        {
+          "seq": 108,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "objective-peek",
+          "side": "Rebel",
+          "payload": {
+            "looked": [
+              "cut-supply-lines-1",
+              "crippling-blow-1"
+            ],
+            "kept": "cut-supply-lines-1",
+            "keptRep": 1,
+            "bottomed": "crippling-blow-1",
+            "bottomedRep": 1
+          },
+          "at": 1796857890151
+        },
+        {
+          "seq": 109,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-return-to-hand",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "infiltration",
+            "onFail": false
+          },
+          "at": 1796857890151
+        },
+        {
+          "seq": 110,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "darth-vader",
+            "systemId": "sullust"
+          },
+          "at": 1796859317795
+        },
+        {
+          "seq": 111,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "reveal-mission",
+          "side": "Empire",
+          "payload": {
+            "missionId": "imperial-propaganda",
+            "targetSystemId": "sullust",
+            "isAttempt": true
+          },
+          "at": 1796859317795
+        },
+        {
+          "seq": 112,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Rebel",
+          "payload": {
+            "kind": "OpposeMission",
+            "missionId": "imperial-propaganda",
+            "attackerDice": 5,
+            "existing": [],
+            "poolSize": 0
+          },
+          "at": 1796859317795
+        },
+        {
+          "seq": 113,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-unopposed",
+          "side": "Empire",
+          "payload": {
+            "missionId": "imperial-propaganda",
+            "result": "auto-success"
+          },
+          "at": 1796859374760
+        },
+        {
+          "seq": 114,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "remove-loyalty",
+          "side": "Empire",
+          "payload": {
+            "systemId": "naboo",
+            "via": "imperial-propaganda"
+          },
+          "at": 1796859374760
+        },
+        {
+          "seq": 115,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "remove-loyalty",
+          "side": "Empire",
+          "payload": {
+            "systemId": "utapau",
+            "via": "imperial-propaganda"
+          },
+          "at": 1796859374760
+        },
+        {
+          "seq": 116,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "mission-discard",
+          "side": "Empire",
+          "payload": {
+            "missionId": "imperial-propaganda"
+          },
+          "at": 1796859374760
+        },
+        {
+          "seq": 117,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "pass",
+          "side": "Rebel",
+          "at": 1796859374760
+        },
+        {
+          "seq": 118,
+          "turn": 1,
+          "phase": "Command",
+          "kind": "pass",
+          "side": "Empire",
+          "at": 1796860059043
+        },
+        {
+          "seq": 119,
+          "turn": 1,
+          "phase": "Refresh",
+          "kind": "phase",
+          "payload": {
+            "phase": "Refresh"
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 120,
+          "turn": 1,
+          "phase": "Refresh",
+          "kind": "objective-check-not-met",
+          "side": "Rebel",
+          "payload": {
+            "objectives": [
+              {
+                "id": "defend-the-people-1",
+                "name": "Defend The People",
+                "rulesText": ""
+              }
+            ],
+            "note": "StartOfRefresh objectives are checked at the start of Refresh — before retrieve, draw missions, advance-time, recruit/build, and deploy. If you satisfy the condition only after deploys (e.g. fresh units landed in Rebel-loyalty systems), the objective stays in hand and will be re-checked at the next Refresh."
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 121,
+          "turn": 1,
+          "phase": "Refresh",
+          "kind": "refresh-retrieve",
+          "side": "Rebel",
+          "payload": {
+            "leaderIds": [
+              "mon-mothma",
+              "princess-leia",
+              "general-rieekan",
+              "jan-dodonna"
+            ]
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 122,
+          "turn": 1,
+          "phase": "Refresh",
+          "kind": "refresh-retrieve",
+          "side": "Empire",
+          "payload": {
+            "leaderIds": [
+              "general-tagge",
+              "grand-moff-tarkin",
+              "emperor-palpatine",
+              "darth-vader"
+            ]
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 123,
+          "turn": 1,
+          "phase": "Refresh",
+          "kind": "draw-mission",
+          "side": "Rebel",
+          "payload": {
+            "count": 2,
+            "missionIds": [
+              "seek-yoda",
+              "rogue-squadron-raid"
+            ]
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 124,
+          "turn": 1,
+          "phase": "Refresh",
+          "kind": "draw-mission",
+          "side": "Empire",
+          "payload": {
+            "count": 2,
+            "missionIds": [
+              "secret-weapons-research",
+              "secret-weapons-research"
+            ]
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 125,
+          "turn": 1,
+          "phase": "Refresh",
+          "kind": "draw-probe",
+          "side": "Empire",
+          "payload": {
+            "count": 2,
+            "probeIds": [
+              "probe-endor",
+              "probe-felucia"
+            ]
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 126,
+          "turn": 1,
+          "phase": "Refresh",
+          "kind": "draw-objective",
+          "side": "Rebel",
+          "payload": {
+            "count": 1,
+            "objectiveIds": [
+              "cut-supply-lines-1"
+            ]
+          },
+          "at": 1796860059043
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "snapshot": null,
+      "events": [
+        {
+          "seq": 127,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "advance-time",
+          "payload": {
+            "newValue": 2
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 129,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Rebel",
+          "payload": {
+            "kind": "RecruitActionCardPick",
+            "cards": [
+              "target-the-star-destroyers",
+              "wookie-guardian"
+            ]
+          },
+          "at": 1796860059043
+        },
+        {
+          "seq": 130,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "recruit-pick-resolved",
+          "side": "Rebel",
+          "payload": {
+            "kept": "target-the-star-destroyers",
+            "bottomed": [
+              "wookie-guardian"
+            ]
+          },
+          "at": 1796860115307
+        },
+        {
+          "seq": 131,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "recruit-leader",
+          "side": "Rebel",
+          "payload": {
+            "leaderId": "wedge-antilles",
+            "cardId": "target-the-star-destroyers"
+          },
+          "at": 1796860115307
+        },
+        {
+          "seq": 132,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "RecruitActionCardPick",
+            "cards": [
+              "keep-them-from-escaping",
+              "fully-operational"
+            ]
+          },
+          "at": 1796860115307
+        },
+        {
+          "seq": 133,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "recruit-pick-resolved",
+          "side": "Empire",
+          "payload": {
+            "kept": "keep-them-from-escaping",
+            "bottomed": [
+              "fully-operational"
+            ]
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 134,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "recruit-leader",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "admiral-piett",
+            "cardId": "keep-them-from-escaping"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 135,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Rebel",
+          "payload": {
+            "typeId": "mon-cala-cruiser",
+            "slot": 3,
+            "sourceSystemId": "mon-calamari"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 136,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Rebel",
+          "payload": {
+            "typeId": "rebel-trooper",
+            "slot": 1,
+            "sourceSystemId": "rebel-base"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 137,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "slot": 3,
+            "sourceSystemId": "corellia"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 138,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "slot": 1,
+            "sourceSystemId": "coruscant"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 139,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "slot": 2,
+            "sourceSystemId": "geonosis"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 140,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "slot": 1,
+            "sourceSystemId": "kashyyyk"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 141,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "slot": 1,
+            "sourceSystemId": "mandalore"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 142,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "slot": 1,
+            "sourceSystemId": "mandalore"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 143,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "slot": 2,
+            "sourceSystemId": "mustafar"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 144,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "assault-carrier",
+            "slot": 2,
+            "sourceSystemId": "mustafar"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 145,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "slot": 2,
+            "sourceSystemId": "mygeeto"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 146,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "at-at",
+            "slot": 2,
+            "sourceSystemId": "mygeeto"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 147,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "slot": 2,
+            "sourceSystemId": "sullust"
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 148,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Rebel",
+          "payload": {
+            "kind": "BuildPick",
+            "count": 2,
+            "autoApplied": 2
+          },
+          "at": 1796860379995
+        },
+        {
+          "seq": 149,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Rebel",
+          "payload": {
+            "typeId": "x-wing",
+            "slot": 3,
+            "sourceSystemId": "mon-calamari"
+          },
+          "at": 1796860397521
+        },
+        {
+          "seq": 150,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "build-queue",
+          "side": "Rebel",
+          "payload": {
+            "typeId": "x-wing",
+            "slot": 1,
+            "sourceSystemId": "rebel-base"
+          },
+          "at": 1796860397521
+        },
+        {
+          "seq": 151,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Rebel",
+          "payload": {
+            "kind": "DeployUnitPick",
+            "typeId": "rebel-trooper",
+            "candidates": [
+              "mon-calamari",
+              "rebel-base-space"
+            ]
+          },
+          "at": 1796860397521
+        },
+        {
+          "seq": 152,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "deploy",
+          "side": "Rebel",
+          "payload": {
+            "typeId": "rebel-trooper",
+            "systemId": "mon-calamari",
+            "unit": "u1000001"
+          },
+          "at": 1796860397521
+        },
+        {
+          "seq": 153,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Rebel",
+          "payload": {
+            "kind": "DeployUnitPick",
+            "typeId": "x-wing",
+            "candidates": [
+              "mon-calamari",
+              "rebel-base-space"
+            ]
+          },
+          "at": 1796860397521
+        },
+        {
+          "seq": 154,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "deploy",
+          "side": "Rebel",
+          "payload": {
+            "typeId": "x-wing",
+            "systemId": "rebel-base-space",
+            "unit": "u1000002"
+          },
+          "at": 1796860397521
+        },
+        {
+          "seq": 155,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "DeployUnitPick",
+            "typeId": "stormtrooper",
+            "candidates": [
+              "corellia",
+              "coruscant",
+              "geonosis",
+              "kashyyyk",
+              "mandalore",
+              "mustafar",
+              "mygeeto",
+              "sullust"
+            ]
+          },
+          "at": 1796860397521
+        },
+        {
+          "seq": 156,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "sullust",
+            "unit": "u1000003"
+          },
+          "at": 1796860507506
+        },
+        {
+          "seq": 157,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "DeployUnitPick",
+            "typeId": "stormtrooper",
+            "candidates": [
+              "corellia",
+              "coruscant",
+              "geonosis",
+              "kashyyyk",
+              "mandalore",
+              "mustafar",
+              "mygeeto",
+              "sullust"
+            ]
+          },
+          "at": 1796860507506
+        },
+        {
+          "seq": 158,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "geonosis",
+            "unit": "u1000004"
+          },
+          "at": 1796860524471
+        },
+        {
+          "seq": 159,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "DeployUnitPick",
+            "typeId": "stormtrooper",
+            "candidates": [
+              "corellia",
+              "coruscant",
+              "geonosis",
+              "kashyyyk",
+              "mandalore",
+              "mustafar",
+              "mygeeto",
+              "sullust"
+            ]
+          },
+          "at": 1796860524471
+        },
+        {
+          "seq": 160,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "stormtrooper",
+            "systemId": "kashyyyk",
+            "unit": "u1000005"
+          },
+          "at": 1796860533767
+        },
+        {
+          "seq": 161,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "DeployUnitPick",
+            "typeId": "tie-fighter",
+            "candidates": [
+              "corellia",
+              "coruscant",
+              "geonosis",
+              "kashyyyk",
+              "mandalore",
+              "mustafar",
+              "mygeeto",
+              "sullust"
+            ]
+          },
+          "at": 1796860533767
+        },
+        {
+          "seq": 162,
+          "turn": 2,
+          "phase": "Refresh",
+          "kind": "deploy",
+          "side": "Empire",
+          "payload": {
+            "typeId": "tie-fighter",
+            "systemId": "mustafar",
+            "unit": "u1000006"
+          },
+          "at": 1796860543922
+        },
+        {
+          "seq": 163,
+          "turn": 2,
+          "phase": "Assignment",
+          "kind": "phase",
+          "payload": {
+            "phase": "Assignment"
+          },
+          "at": 1796860543922
+        },
+        {
+          "seq": 164,
+          "turn": 2,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "build-alliance",
+            "leaderIds": [
+              "mon-mothma"
+            ]
+          },
+          "at": 1796860594678
+        },
+        {
+          "seq": 165,
+          "turn": 2,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "seek-yoda",
+            "leaderIds": [
+              "princess-leia"
+            ]
+          },
+          "at": 1796860594678
+        },
+        {
+          "seq": 166,
+          "turn": 2,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "rogue-squadron-raid",
+            "leaderIds": [
+              "wedge-antilles"
+            ]
+          },
+          "at": 1796860594678
+        },
+        {
+          "seq": 167,
+          "turn": 2,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "sabotage",
+            "leaderIds": [
+              "general-rieekan"
+            ]
+          },
+          "at": 1796860594678
+        },
+        {
+          "seq": 168,
+          "turn": 2,
+          "phase": "Assignment",
+          "kind": "assign-leader",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "infiltration",
+            "leaderIds": [
+              "jan-dodonna"
+            ]
+          },
+          "at": 1796860594678
+        },
+        {
+          "seq": 169,
+          "turn": 2,
+          "phase": "Assignment",
+          "kind": "skip-assignment",
+          "side": "Rebel",
+          "at": 1796860594678
+        },
+        {
+          "seq": 170,
+          "turn": 2,
+          "phase": "Assignment",
+          "kind": "skip-assignment",
+          "side": "Empire",
+          "at": 1796861299941
+        },
+        {
+          "seq": 171,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "phase",
+          "payload": {
+            "phase": "Command"
+          },
+          "at": 1796861299941
+        },
+        {
+          "seq": 172,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Rebel",
+          "payload": {
+            "leaderId": "general-rieekan",
+            "systemId": "sullust"
+          },
+          "at": 1796861306937
+        },
+        {
+          "seq": 173,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "reveal-mission",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "sabotage",
+            "targetSystemId": "sullust",
+            "isAttempt": true
+          },
+          "at": 1796861306937
+        },
+        {
+          "seq": 174,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "OpposeMission",
+            "missionId": "sabotage",
+            "attackerDice": 1,
+            "existing": [],
+            "poolSize": 5
+          },
+          "at": 1796861306937
+        },
+        {
+          "seq": 175,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "mission-unopposed",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "sabotage",
+            "result": "auto-success"
+          },
+          "at": 1796861316531
+        },
+        {
+          "seq": 176,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "sabotage-place-marker",
+          "side": "Rebel",
+          "payload": {
+            "systemId": "sullust"
+          },
+          "at": 1796861316531
+        },
+        {
+          "seq": 177,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "mission-return-to-hand",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "sabotage",
+            "onFail": false
+          },
+          "at": 1796861316531
+        },
+        {
+          "seq": 178,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "general-tagge",
+            "systemId": "alderaan"
+          },
+          "at": 1796861520097
+        },
+        {
+          "seq": 179,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100001",
+            "typeId": "stormtrooper",
+            "from": "corellia",
+            "to": "alderaan"
+          },
+          "at": 1796861520097
+        },
+        {
+          "seq": 180,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "subjugated",
+          "payload": {
+            "systemId": "alderaan"
+          },
+          "at": 1796861520097
+        },
+        {
+          "seq": 181,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100011",
+            "typeId": "star-destroyer",
+            "from": "corellia",
+            "to": "alderaan"
+          },
+          "at": 1796861520097
+        },
+        {
+          "seq": 182,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100028",
+            "typeId": "at-st",
+            "from": "corellia",
+            "to": "alderaan"
+          },
+          "at": 1796861520097
+        },
+        {
+          "seq": 183,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "activate-system",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "general-tagge",
+            "targetSystemId": "alderaan",
+            "orders": 1,
+            "unitsMoved": 3
+          },
+          "at": 1796861520097
+        },
+        {
+          "seq": 184,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Rebel",
+          "payload": {
+            "leaderId": "mon-mothma",
+            "systemId": "utapau"
+          },
+          "at": 1796861565234
+        },
+        {
+          "seq": 185,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "reveal-mission",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "build-alliance",
+            "targetSystemId": "utapau",
+            "isAttempt": true
+          },
+          "at": 1796861565234
+        },
+        {
+          "seq": 186,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "choice-request",
+          "side": "Empire",
+          "payload": {
+            "kind": "OpposeMission",
+            "missionId": "build-alliance",
+            "attackerDice": 3,
+            "existing": [],
+            "poolSize": 4
+          },
+          "at": 1796861565234
+        },
+        {
+          "seq": 187,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "mission-unopposed",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "build-alliance",
+            "result": "auto-success"
+          },
+          "at": 1796861580407
+        },
+        {
+          "seq": 188,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "gain-loyalty",
+          "side": "Rebel",
+          "payload": {
+            "systemId": "utapau",
+            "newLoyalty": "rebel"
+          },
+          "at": 1796861580407
+        },
+        {
+          "seq": 189,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "mission-return-to-hand",
+          "side": "Rebel",
+          "payload": {
+            "missionId": "build-alliance",
+            "onFail": false
+          },
+          "at": 1796861580407
+        },
+        {
+          "seq": 190,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "place-leader",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "grand-moff-tarkin",
+            "systemId": "utapau"
+          },
+          "at": 1796863605827
+        },
+        {
+          "seq": 191,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100013",
+            "typeId": "assault-carrier",
+            "from": "geonosis",
+            "to": "utapau"
+          },
+          "at": 1796863605827
+        },
+        {
+          "seq": 192,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100006",
+            "typeId": "stormtrooper",
+            "from": "geonosis",
+            "to": "utapau"
+          },
+          "at": 1796863605827
+        },
+        {
+          "seq": 193,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "subjugated",
+          "payload": {
+            "systemId": "utapau"
+          },
+          "at": 1796863605827
+        },
+        {
+          "seq": 194,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100014",
+            "typeId": "stormtrooper",
+            "from": "geonosis",
+            "to": "utapau"
+          },
+          "at": 1796863605827
+        },
+        {
+          "seq": 195,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "move-unit",
+          "side": "Empire",
+          "payload": {
+            "unit": "s100030",
+            "typeId": "tie-fighter",
+            "from": "geonosis",
+            "to": "utapau"
+          },
+          "at": 1796863605827
+        },
+        {
+          "seq": 196,
+          "turn": 2,
+          "phase": "Command",
+          "kind": "activate-system",
+          "side": "Empire",
+          "payload": {
+            "leaderId": "grand-moff-tarkin",
+            "targetSystemId": "utapau",
+            "orders": 1,
+            "unitsMoved": 4
+          },
+          "at": 1796863605827
+        },
+        {
+          "seq": 197,
+          "turn": 2,
+          "phase": "GameOver",
+          "kind": "resignation",
+          "side": "Empire",
+          "payload": {
+            "winner": "Rebel",
+            "reasons": [
+              "forfeit"
+            ]
+          },
+          "at": 1796865212160
+        },
+        {
+          "seq": 198,
+          "turn": 2,
+          "phase": "GameOver",
+          "kind": "game-over",
+          "payload": {
+            "winner": "Rebel",
+            "reason": "resignation"
+          },
+          "at": 1796865212160
+        }
+      ]
+    }
+  ],
+  "keyframes": [],
+  "final": {
+    "expansion": {
+      "enabled": false,
+      "roeUnits": false,
+      "roeMissions": false,
+      "roeMissionsRebel": false,
+      "roeMissionsEmpire": false,
+      "cinematicCombat": false
+    },
+    "timeMarker": 2,
+    "reputationMarker": 14,
+    "trackLength": 16,
+    "phase": "GameOver",
+    "currentPlayer": "Rebel",
+    "passedThisCommand": [],
+    "rebel": {
+      "side": "Rebel",
+      "leaderPool": [],
+      "leadersOnBoard": {
+        "sullust": [
+          "general-rieekan"
+        ],
+        "utapau": [
+          "mon-mothma"
+        ]
+      },
+      "leadersOnMissions": [
+        {
+          "missionId": "seek-yoda",
+          "leaderIds": [
+            "princess-leia"
+          ]
+        },
+        {
+          "missionId": "rogue-squadron-raid",
+          "leaderIds": [
+            "wedge-antilles"
+          ]
+        },
+        {
+          "missionId": "infiltration",
+          "leaderIds": [
+            "jan-dodonna"
+          ]
+        }
+      ],
+      "eliminatedLeaders": [],
+      "attachmentRings": [],
+      "actionDeck": [
+        "son-of-skywalker",
+        "ambush",
+        "undercover",
+        "its-a-trap",
+        "one-in-a-million",
+        "point-blank-assault",
+        "the-milleninium-falcon",
+        "independent-operation",
+        "noble-sacrifice",
+        "an-old-friend",
+        "wookie-guardian"
+      ],
+      "actionHand": [
+        "our-most-desperate-hour",
+        "target-the-star-destroyers"
+      ],
+      "actionDiscard": [],
+      "missionDeck": [
+        "covert-operation",
+        "stolen-plans",
+        "contingency-plan",
+        "ignite-rebellion",
+        "public-uprising",
+        "daring-rescue",
+        "plant-false-lead",
+        "misdirection",
+        "plan-the-assault",
+        "hidden-fleet",
+        "lead-the-strike-team",
+        "for-the-greater-good",
+        "hit-and-run",
+        "base-defenses",
+        "support-of-mon-calamari",
+        "hit-and-run",
+        "daring-rescue",
+        "hidden-fleet",
+        "ignite-rebellion",
+        "wookie-uprising",
+        "hidden-fleet"
+      ],
+      "missionHand": [
+        "rapid-mobilization",
+        "demolition",
+        "sabotage",
+        "build-alliance"
+      ],
+      "missionDiscard": [
+        "establish-trade-relations"
+      ],
+      "buildQueue": {
+        "1": [],
+        "2": [
+          "corellian-corvette",
+          "mon-cala-cruiser",
+          "mon-cala-cruiser",
+          "x-wing"
+        ],
+        "3": []
+      },
+      "objectiveDeck": [
+        "rebel-assault-1",
+        "regional-support-1",
+        "heart-of-the-empire-2",
+        "death-star-plans-2",
+        "leave-no-one-behind-2",
+        "popular-support-2",
+        "liberation-2",
+        "major-victory-3",
+        "establish-outposts-3",
+        "return-of-the-jedi-3",
+        "inspire-sympathy-3",
+        "death-star-plans-3",
+        "crippling-blow-1"
+      ],
+      "objectiveHand": [
+        "defend-the-people-1",
+        "cut-supply-lines-1"
+      ],
+      "objectiveDiscard": []
+    },
+    "empire": {
+      "side": "Empire",
+      "leaderPool": [
+        "emperor-palpatine",
+        "darth-vader",
+        "admiral-piett"
+      ],
+      "leadersOnBoard": {
+        "alderaan": [
+          "general-tagge"
+        ],
+        "utapau": [
+          "grand-moff-tarkin"
+        ]
+      },
+      "leadersOnMissions": [],
+      "eliminatedLeaders": [],
+      "attachmentRings": [],
+      "actionDeck": [
+        "blindside",
+        "ready-for-action",
+        "scouting-mission",
+        "catch-them-by-surprise",
+        "public-support",
+        "target-the-generator",
+        "proceeding-as-planned",
+        "local-rumors",
+        "boba-fett-where",
+        "good-intel",
+        "fully-operational"
+      ],
+      "actionHand": [
+        "it-is-your-destiny",
+        "according-to-my-design",
+        "keep-them-from-escaping"
+      ],
+      "actionDiscard": [],
+      "missionDeck": [
+        "double-our-efforts",
+        "homing-beacon",
+        "address-delays",
+        "interrogation-droid",
+        "fear-will-keep-them-in-line",
+        "hunt-them-down",
+        "carbon-freezing",
+        "trade-negotiations",
+        "display-of-power",
+        "lure-of-the-dark-side",
+        "trade-negotiations",
+        "probe-droid-initiative",
+        "retrieve-the-plans",
+        "interrogation",
+        "intercept-transmissions",
+        "collect-bounty",
+        "planetary-conquest",
+        "interrogation",
+        "detained",
+        "long-range-probe",
+        "address-delays"
+      ],
+      "missionHand": [
+        "capture-rebel-operative",
+        "gather-intel",
+        "research-and-development",
+        "rule-by-fear",
+        "intercept-transmissions",
+        "secret-weapons-research",
+        "secret-weapons-research"
+      ],
+      "missionDiscard": [
+        "imperial-propaganda"
+      ],
+      "buildQueue": {
+        "1": [
+          "tie-fighter",
+          "tie-fighter",
+          "assault-carrier",
+          "tie-fighter",
+          "at-at",
+          "stormtrooper"
+        ],
+        "2": [
+          "tie-fighter"
+        ],
+        "3": []
+      },
+      "probeHand": [
+        "probe-endor",
+        "probe-felucia"
+      ],
+      "projectDeck": [
+        "construct-death-star",
+        "construct-factory",
+        "superlaser-online",
+        "construct-super-star-destroyer",
+        "oversee-project",
+        "construct-super-star-destroyer",
+        "superlaser-online",
+        "construct-factory",
+        "oversee-project",
+        "superlaser-online"
+      ],
+      "projectDiscard": [],
+      "capturedLeaders": []
+    },
+    "map": {
+      "systems": {
+        "alderaan": {
+          "loyalty": "neutral",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100001",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100011",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100028",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "bespin": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "bothawui": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "cato-neimoidia": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "corellia": {
+          "loyalty": "neutral",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100012",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "coruscant": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100002",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100029",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "dagobah": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "dantooine": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "dathomir": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "endor": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "felucia": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "geonosis": {
+          "loyalty": "rebel",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000004",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "hoth": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "ilum": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "kashyyyk": {
+          "loyalty": "rebel",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100004",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100020",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100018",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100032",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100033",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100034",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100035",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100036",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100019",
+              "typeId": "death-star",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000005",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "kessel": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "malastare": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "mandalore": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100017",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100021",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100022",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100023",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100024",
+              "typeId": "at-at",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100026",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100037",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "mon-calamari": {
+          "loyalty": "rebel",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000001",
+              "typeId": "rebel-trooper",
+              "side": "Rebel",
+              "damage": 0
+            }
+          ]
+        },
+        "mustafar": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "u1000006",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "mygeeto": {
+          "loyalty": "imperial",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100005",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100009",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100010",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100027",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "naboo": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "nal-hutta": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "ord-mantell": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "rodia": {
+          "loyalty": "neutral",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": true,
+          "units": [
+            {
+              "instanceId": "s100015",
+              "typeId": "star-destroyer",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100016",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100025",
+              "typeId": "at-st",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100031",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "ryloth": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "saleucami": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "sullust": {
+          "loyalty": "neutral",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": true,
+          "units": [
+            {
+              "instanceId": "s100003",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100007",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100008",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "u1000003",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "tatooine": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "toydaria": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        },
+        "utapau": {
+          "loyalty": "rebel",
+          "subjugated": true,
+          "destroyed": false,
+          "sabotage": false,
+          "units": [
+            {
+              "instanceId": "s100013",
+              "typeId": "assault-carrier",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100006",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100014",
+              "typeId": "stormtrooper",
+              "side": "Empire",
+              "damage": 0
+            },
+            {
+              "instanceId": "s100030",
+              "typeId": "tie-fighter",
+              "side": "Empire",
+              "damage": 0
+            }
+          ]
+        },
+        "yavin": {
+          "loyalty": "neutral",
+          "subjugated": false,
+          "destroyed": false,
+          "sabotage": false,
+          "units": []
+        }
+      },
+      "rebelBaseSpace": {
+        "loyalty": "neutral",
+        "subjugated": false,
+        "destroyed": false,
+        "sabotage": false,
+        "units": [
+          {
+            "instanceId": "s100038",
+            "typeId": "corellian-corvette",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100039",
+            "typeId": "rebel-transport",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100040",
+            "typeId": "x-wing",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100041",
+            "typeId": "x-wing",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100042",
+            "typeId": "y-wing",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100043",
+            "typeId": "y-wing",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100044",
+            "typeId": "rebel-trooper",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100045",
+            "typeId": "rebel-trooper",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100046",
+            "typeId": "rebel-trooper",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100047",
+            "typeId": "rebel-trooper",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100048",
+            "typeId": "rebel-trooper",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100049",
+            "typeId": "rebel-trooper",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100050",
+            "typeId": "airspeeder",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "s100051",
+            "typeId": "airspeeder",
+            "side": "Rebel",
+            "damage": 0
+          },
+          {
+            "instanceId": "u1000002",
+            "typeId": "x-wing",
+            "side": "Rebel",
+            "damage": 0
+          }
+        ]
+      }
+    },
+    "rebelBaseSystemId": "kessel",
+    "rebelBaseRevealed": false,
+    "probeDeck": [
+      "probe-dantooine",
+      "probe-kashyyyk",
+      "probe-geonosis",
+      "probe-yavin",
+      "probe-alderaan",
+      "probe-hoth",
+      "probe-sullust",
+      "probe-ord-mantell",
+      "probe-tatooine",
+      "probe-naboo",
+      "probe-bespin",
+      "probe-dathomir",
+      "probe-mon-calamari",
+      "probe-dagobah",
+      "probe-saleucami",
+      "probe-ryloth",
+      "probe-cato-neimoidia",
+      "probe-nal-hutta",
+      "probe-utapau",
+      "probe-bothawui",
+      "probe-ilum",
+      "probe-malastare",
+      "probe-toydaria"
+    ],
+    "spaceTacticDeck": [
+      "space-brilliant-strategy",
+      "space-take-it-down",
+      "space-defensive-formation",
+      "space-concentrate-fire",
+      "space-unstoppable-assault",
+      "space-outmaneuver",
+      "space-critical-hit",
+      "space-concentrate-fire",
+      "space-onslaught",
+      "space-outmaneuver",
+      "space-take-it-down",
+      "space-defensive-formation",
+      "space-no-escape",
+      "space-defensive-formation",
+      "space-critical-hit"
+    ],
+    "spaceTacticDiscard": [],
+    "groundTacticDeck": [
+      "ground-defensive-formation",
+      "ground-concentrate-fire",
+      "ground-dig-in",
+      "ground-concentrate-fire",
+      "ground-critical-hit",
+      "ground-take-it-down",
+      "ground-defensive-formation",
+      "ground-bombardment",
+      "ground-unstoppable-assault",
+      "ground-onslaught",
+      "ground-dig-in",
+      "ground-escape-plan",
+      "ground-critical-hit",
+      "ground-brilliant-strategy",
+      "ground-defensive-formation"
+    ],
+    "groundTacticDiscard": [],
+    "isGameOver": true,
+    "rng": {
+      "state": 1099585035
+    },
+    "controllerSeeds": {
+      "rebel": 618360660,
+      "empire": 618360661
+    },
+    "rebelDeployTarget": null,
+    "empireDeployTarget": null,
+    "aiSides": [],
+    "empireSearchedRuledOut": [
+      "corellia",
+      "coruscant",
+      "mandalore",
+      "mustafar",
+      "mygeeto",
+      "rodia",
+      "kashyyyk",
+      "geonosis",
+      "sullust",
+      "endor",
+      "felucia",
+      "alderaan",
+      "utapau"
+    ],
+    "leaderAttachments": {
+      "general-rieekan": [
+        "r2d2"
+      ]
+    },
+    "missionReports": [],
+    "activationReports": [
+      {
+        "side": "Empire",
+        "leaderId": "grand-moff-tarkin",
+        "targetSystemId": "utapau",
+        "moves": [
+          {
+            "fromSystemId": "geonosis",
+            "units": [
+              {
+                "typeId": "assault-carrier",
+                "count": 1
+              },
+              {
+                "typeId": "stormtrooper",
+                "count": 2
+              },
+              {
+                "typeId": "tie-fighter",
+                "count": 1
+              }
+            ]
+          }
+        ],
+        "startedCombat": false,
+        "seq": 197
+      }
+    ],
+    "yodaRerollUsedThisRound": false,
+    "refreshPreStep": 4,
+    "refreshRebelCellDiscardTaken": false,
+    "detainedLeadersNextRefresh": [],
+    "refreshReports": [],
+    "winner": "Rebel",
+    "winReason": "resignation"
+  },
+  "hash": "15ed998a774c54aa"
+}
