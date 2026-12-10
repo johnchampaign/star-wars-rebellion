@@ -1245,6 +1245,21 @@ function advanceAttackToTactics(G: GameState, c: CombatState): void {
         red: removed.red, black: removed.black, directHit: removed.directHit,
       }});
     }
+    // A direct hit is not a hit, so "prevent N red/black hits" leaves it
+    // standing (#671). That is RAW but reads as a bug at the table: the card
+    // says "hit", a hit lands anyway (#893). Say so on the attack whenever a
+    // direct hit got past hit-prevention that still had room for its colour.
+    const want = pa.cinematicPrevent;
+    const through = kept.filter((d) => d.face === 'direct-hit' && (
+      (d.color === 'red' && want.red > removed.red) ||
+      (d.color === 'black' && want.black > removed.black)
+    )).length;
+    if (through > 0) {
+      pa.tacticsPlayed.push({
+        card: 'cinematic-prevent',
+        detail: `${through} direct hit${through === 1 ? ' gets' : 's get'} through: ${other(pa.side)}'s card stops hits, not direct hits`,
+      });
+    }
   }
 
   // 0b) CINEMATIC "Removing damage" ★-spend (rulebook p.8) — after the (post-

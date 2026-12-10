@@ -188,5 +188,39 @@ console.log('[ #9: a genuine dice-reducer (According To My Design) reduces BEFOR
   check('does NOT under-roll to 4 (the cap-then-reduce bug)', redDice !== 4);
 }
 
+console.log('[ #893: a direct hit that slips past "prevent hits" is explained on the attack ]');
+{
+  // Take Cover's secondary: prevent 1 red hit and 1 black hit. Find a roll
+  // with a red direct hit and NO red hit, so the red prevention goes unspent
+  // while a red direct hit lands. RAW (#671) — but it must say why.
+  let through = null, clean = null;
+  for (let seed = 950; seed < 1100 && !(through && clean); seed++) {
+    const G = createGame(data, baseOpts(seed));
+    for (let i = 0; i < 2; i++) M.deployUnit(G, 'Empire', 'star-destroyer', 'felucia');
+    M.deployUnit(G, 'Rebel', 'mon-cala-cruiser', 'felucia');
+    combat.beginCombat(G, 'Empire', 'malastare', 'felucia');
+    const c = G.pendingCombat;
+    c.activeTheater = 'space'; c.theaterStaged = []; c.theaterAttackersDone = [];
+    c.cinematicPrevent = { Empire: { red: 1, black: 1, directHit: 0 } };
+    combat.beginAttack(G, c, 'Empire', 'space');
+    const pa = c.pendingAttack;
+    if (!pa?.cinematicPreventApplied) continue;
+    const ev = G.turnLog.filter((e) => e.kind === 'cinematic-prevent-applied').pop();
+    const redDirect = pa.dice.filter((d) => d.color === 'red' && d.face === 'direct-hit').length;
+    const note = (pa.tacticsPlayed ?? []).find((t) => t.card === 'cinematic-prevent' && /direct hits?\b.*through/.test(t.detail));
+    if (redDirect > 0 && !(ev?.payload?.red > 0)) through = through ?? { redDirect, note, pa };
+    if (redDirect === 0) clean = clean ?? { note };
+  }
+  check('found a roll where a red direct hit got past unspent red prevention', !!through, 'no such seed in 950..1099');
+  if (through) {
+    check('the attack carries a note saying direct hits are not stopped', !!through.note, JSON.stringify(through.pa.tacticsPlayed));
+    check('the note counts the direct hits that got through',
+      !!through.note && through.note.detail.startsWith(`${through.redDirect} direct hit`), through.note?.detail);
+    check('the direct hit is still in the live roll', through.redDirect > 0);
+  }
+  check('found a roll with no red direct hit', !!clean, 'no such seed');
+  if (clean) check('no note when no direct hit got through', !clean.note, clean.note?.detail);
+}
+
 console.log(fail ? `\n${fail} FAILED` : '\nAll dice-rule tests passed');
 process.exit(fail ? 1 : 0);
