@@ -12,6 +12,8 @@ import { buildV2GameLog, buildOnlineGameLog, buildId } from './logFormat';
 import { buildReadableLog, type LogVisibility, type ExportChatMessage } from './logExport';
 import { stampLogFrom } from '../engine/log';
 import { nextReportKind } from './reportQueue';
+import { OpponentActionRecap, BoardActionOverlay } from './OpponentActionRecap';
+import type { BoardAction } from '../engine/boardActions';
 import { DeployUndoStack, deployStepKey } from './deployUndoStack';
 import { endsDeployStep } from './deployFinalCheck';
 import { PLANNER_ENABLED, HUNT_OCCUPY_ENABLED } from './empirePlanner';
@@ -2235,17 +2237,13 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         <UnitRoster G={G} side={otherSide(humanSide)} />
       </div>
 
-      <Board
-        G={G}
-        systems={systemsRef.current}
-        masks={masksRef.current}
-        humanSide={humanSide}
-        eliminatedSystemIds={
-          probeHover && humanSide === 'Empire'
-            ? empireRuledOutSystems(G)
-            : null
-        }
-      />
+      <OpponentActionRecap key={online?.gameId ?? humanSide} history={G.boardActions}
+        viewer={online ? online.you : humanSide} catalog={G.catalog}>
+        {recap => <Board G={G} recap={recap} systems={systemsRef.current} masks={masksRef.current}
+          humanSide={humanSide}
+          eliminatedSystemIds={probeHover && humanSide === 'Empire' ? empireRuledOutSystems(G) : null}
+        />}
+      </OpponentActionRecap>
 
       {/* Setup panels. Setup is concurrent: each player sets up their OWN side.
           - Hotseat: one human runs both sides, so show whichever side the engine
@@ -9044,7 +9042,8 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
   );
 }
 
-function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSystemIds, onSystemClick, selectedSystemIds }: {
+function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSystemIds, onSystemClick, selectedSystemIds, recap }: {
+  recap?: BoardAction;
   G: GameState; systems: System[]; masks: MaskRect[];
   eliminatedSystemIds?: Set<string> | null;
   humanSide?: Side;
@@ -9729,6 +9728,7 @@ function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSys
             </text>
           </g>
         )}
+        {recap && <BoardActionOverlay action={recap} systems={sysById} scale={SCALE} />}
       </svg>
 
       {/* Enlarged sector preview, fixed top-right of the board */}

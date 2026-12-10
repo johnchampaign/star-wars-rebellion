@@ -2150,6 +2150,8 @@ export type RefreshReport = {
 // ---------- Pending state ----------
 
 export type MissionResolution = {
+  /** Associates a delayed choice with the mission that caused it. */
+  boardActionId?: number;
   missionId: string;
   resolverSide: Side;
   targetSystemId: SystemId;
@@ -2228,6 +2230,8 @@ export type LogEntry = {
 export type SeededRngState = { state: number };
 
 export type GameState = {
+  /** Recent board changes public to both seats when they happened. */
+  boardActions?: import('./boardActions').BoardAction[];
   // Rise of the Empire configuration this game was created with. Always
   // present as a fully-resolved object (defaults applied at createGame), so
   // engine code and UI can read flags without ?? chains. `enabled: false` is

@@ -10,6 +10,7 @@
 //           registry and guarded by scripts/test-log-registry.mjs.
 
 import type { GameState, LogEntry, Side } from './types';
+import { recordBoardEffect } from './boardActions';
 
 /** Stamp the wall-clock time on the log entries a real move just added
  *  (index `fromIndex` onward) that don't have one yet (#796: a player wanted
@@ -26,6 +27,7 @@ export function stampLogFrom(G: GameState, fromIndex: number, at: number): void 
 
 export function log(G: GameState, entry: Omit<LogEntry, 'turn' | 'seq' | 'phase'>): void {
   G.turnLog.push({ seq: G.turnLog.length, turn: G.timeMarker, phase: G.phase, ...entry });
+  recordBoardEffect(G, entry);
 }
 
 /** Append a full-board snapshot to the turn log (`kind: 'state'`), so a saved
