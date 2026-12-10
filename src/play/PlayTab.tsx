@@ -613,6 +613,12 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
    *  G.isGameOver, then disarmed — so re-renders, post-game persists, and
    *  reloading a finished game never re-fire it. */
   const finishArmedRef = useRef(false);
+  /** Play-counter START beacon, deferred to the human's first move. Counting at
+   *  "New game" let rapid rerolls (up to ~2/s, 30% of all counted plays by
+   *  Dec 2026) inflate the stats. startNew arms it with the log length; the AI
+   *  loop tallies the entries ITS steps add; refresh() fires the beacon once the
+   *  log has grown by more than the AI accounts for, i.e. the human acted. */
+  const playPendingRef = useRef<{ baseLog: number; aiEntries: number } | null>(null);
   /** AI resignation offer (#677): null = not showing; the string[] is the
    *  detector's reasons, logged with the resignation if accepted. */
   const [resignOffer, setResignOffer] = useState<string[] | null>(null);
@@ -896,11 +902,16 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         const owes = aiOwesChoice(Gn, ai);
         if (Gn.currentPlayer !== ai && !owes) break;
         let did = false;
+        const logBefore = Gn.turnLog.length;
         try {
           did = aiStepOnce(Gn, ai);
         } catch (e) {
           console.error('[ai] step threw', e);
           break;
+        } finally {
+          // Log entries the AI's own step added don't count as the human's move.
+          const pending = playPendingRef.current;
+          if (pending) pending.aiEntries += Math.max(0, Gn.turnLog.length - logBefore);
         }
         if (!did) break;
         didAny = true;
@@ -948,6 +959,14 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     // Any state advance ends a "peek" — so a leftover peek can never hide the
     // next prompt; each new decision shows its modal normally.
     setPeekBoard(false);
+    // Deferred play counter: the human's first move in a newly started game.
+    const pending = playPendingRef.current;
+    const Gp = gameRef.current;
+    if (pending && Gp && !onlineSeatRef.current
+      && Gp.turnLog.length - pending.baseLog > pending.aiEntries) {
+      playPendingRef.current = null;
+      recordPlay('rebellion', 'ai'); // never throws or blocks
+    }
     setTick((t) => t + 1);
     runAILoop();
     // Detect newly-scored objectives since the last refresh. We scan the
@@ -1114,9 +1133,10 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     });
     gameRef.current = createGame(dataRef.current, { seed: s, autoSetupUnits: false, expansion: effExpansion });
     // Best-effort play counter: this local build is always human-vs-AI (the
-    // human takes one side, the engine AI plays the other). Fire one beacon per
-    // game START — never per move or page load. recordPlay never throws/blocks.
-    recordPlay('rebellion', 'ai');
+    // human takes one side, the engine AI plays the other). One beacon per game,
+    // fired by refresh() on the human's first move — not here, so rerolling the
+    // setup with "New game" doesn't count (see playPendingRef).
+    playPendingRef.current = { baseLog: gameRef.current.turnLog.length, aiEntries: 0 };
     finishArmedRef.current = true;
     // New game: nothing scored yet, but reset the seen-cursor to be safe.
     seenObjectiveLogIdxRef.current = 0;
@@ -1152,6 +1172,8 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
       const fresh = createGame(dataRef.current, { seed: 1 });
       const restored = decode(raw, fresh.catalog);
       gameRef.current = restored;
+      // Resuming replaces any just-started game; resumed games aren't re-counted.
+      playPendingRef.current = null;
       // A resumed in-progress game can still finish here and count as
       // finished; an already-finished one must never re-fire the beacon.
       finishArmedRef.current = !restored.isGameOver;
