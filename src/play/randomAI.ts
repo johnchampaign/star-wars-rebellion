@@ -145,6 +145,31 @@ const LOYALTY_YIELD_W: number = (() => {
   try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_LOYALTY_YIELD_W; if (v) return Number(v); } catch { /* browser */ }
   return 3;
 })();
+/** SWR_EMPIRE_LOYALTY_EARLY (#837): the Empire mirror of the Rebel's early
+ *  loyalty amplification in missionSituationalAdjust. A world made Imperial-loyal
+ *  builds from every icon on every remaining build turn, so a gain is worth most
+ *  on turn 1, but the Empire's assignment score had no such term: Rule by Fear
+ *  and Research & Development both scored 8.2 on every measured turn-1 board,
+ *  hand order broke the tie, and the AI Empire played Rule by Fear on turn 1 in
+ *  0 of 408 archived games (humans: 40%). Humans hold the Star Destroyer worlds
+ *  Imperial-loyal at the turn-2 build about twice as often, and only an SD
+ *  queued by the turn-4 build reaches the board before most games end. Scaled
+ *  by what the best target would actually unlock (full at a Star Destroyer
+ *  world, none for the small conversions), tapering with the build turns left.
+ *  ON since 2026-12-11: MCTS self-play, 90 games/arm (seeds 1, 31 base; 61 RoE),
+ *  off -> on: turn-1 loyalty mission 0% -> 46%, SD worlds Imperial-loyal at the
+ *  turn-2 build 13% -> 19%, SDs on board t5 3.18 -> 3.31 and t7 3.87 -> 3.98,
+ *  Empire wins 22 -> 22. The base game carries it (t7 3.91 -> 4.17); in RoE the
+ *  SD count is flat (t7 3.79 -> 3.63) while Empire wins went 9 -> 11.
+ *  SWR_EMPIRE_LOYALTY_EARLY=0 disables. */
+const EMPIRE_LOYALTY_EARLY: boolean = (() => {
+  try {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    if (proc?.env?.SWR_EMPIRE_LOYALTY_EARLY === '1') return true;
+    if (proc?.env?.SWR_EMPIRE_LOYALTY_EARLY === '0') return false;
+  } catch { /* browser: no process */ }
+  return true;
+})();
 /** SWR_REBEL_LOYALTY_YIELD (#840/#841, the Rebel mirror of SWR_LOYALTY_YIELD):
  *  "a mon cal in turn one is the most important troop to get for later" and
  *  "getting loyalty would prevent me from getting a sd there". The Rebel loyalty
@@ -1422,6 +1447,21 @@ function missionSituationalAdjust(G: GameState, missionId: string, side: Side): 
       const buildTurnsLeft = Math.max(0, Math.ceil((16 - G.timeMarker) / 2));
       adj += Math.min(buildTurnsLeft, 7); // up to +7 early → 0 by end-game
     }
+  }
+  if (side === 'Empire' && EMPIRE_LOYALTY_EARLY && EMPIRE_LOYALTY_GAIN[missionId]) {
+    const gain = EMPIRE_LOYALTY_GAIN[missionId];
+    let best = 0;
+    for (const t of missionTargets(G, 'Empire', missionId).systemIds) {
+      const ss = G.map.systems[t];
+      if (!ss || gain < (ss.loyalty === 'rebel' ? 2 : 1)) continue; // stops short of Imperial
+      best = Math.max(best, empireLoyaltyGainValue(G, t));
+    }
+    const buildTurnsLeft = Math.max(0, Math.ceil((16 - G.timeMarker) / 2));
+    // Full at a Star Destroyer world (Corellia's unlock is worth 17), partial
+    // just below, nothing for the small conversions (Sullust / Mygeeto ~11).
+    // Any bonus outvotes Research & Development's tie, so the floor sets the
+    // turn-1 rate: on 559 human turn-1 boards it gives ~50%, the humans' 46%.
+    adj += Math.min(buildTurnsLeft, 7) * Math.max(0, Math.min(1, (best - 12) / 5));
   }
   // Diminishing returns: each prior successful reveal of THIS mission by
   // THIS side reduces score by 3. Tournament data showed Empire running
