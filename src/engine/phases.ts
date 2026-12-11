@@ -10,6 +10,7 @@ import type {
 } from './types';
 // (Phase advances from Setup → Assignment internally; no extra imports needed.)
 import * as M from './mechanics';
+import { queueMissionReport, recordActivation, recordCompletedSetup } from './boardActions';
 import { beginCombat, runCombat, setOutOfTurnCombatResume } from './combat';
 import { log, logState, pushNotice } from './log';
 import { pickDsucSite } from './setup';
@@ -987,6 +988,7 @@ function maybeAdvanceFromSetup(G: GameState): void {
       G.currentPlayer = 'Rebel';
       return;
     }
+    recordCompletedSetup(G);
     G.pendingDeployment = undefined;
     // The 2 bonus mission draws are the LAST setup step (#627, RAW: RR p.15 /
     // RoE step 26) — after all deployment and the base pick, so the drawn
@@ -1551,10 +1553,9 @@ export function activateSystem(
   // repositioning doesn't spam a modal. Queued like the other reports; pushed
   // BEFORE combat so it sits ahead of any combat report this activation spawns.
   if (reportMoves.length > 0 || willFight) {
-    (G.activationReports ??= []).push({
-      side, leaderId, targetSystemId, moves: reportMoves, startedCombat: willFight,
-      seq: G.turnLog.length,
-    });
+    const report = { side, leaderId, targetSystemId, moves: reportMoves, startedCombat: willFight, seq: G.turnLog.length };
+    (G.activationReports ??= []).push(report);
+    recordActivation(G, report);
   }
 
   if ((globalThis as { process?: { env?: Record<string, string> } }).process?.env?.DBG_TURN) {
@@ -1838,7 +1839,7 @@ function continueRevealAfterSpecialOffer(G: GameState, pending: MissionResolutio
     // before runMissionEffect so it queues ahead of any sub-choice the effect
     // posts, matching the attempt-mission ordering.)
     if (card && !card.isAttempt) {
-      (G.missionReports ??= []).push({
+      queueMissionReport(G, {
         seq: G.turnLog.length,
         missionId: pending.missionId,
         resolverSide: pending.resolverSide,
@@ -2051,7 +2052,7 @@ function finishOpposition(G: GameState, pm: MissionResolution, subversionBonus: 
       missionId: pm.missionId,
       result: 'auto-success',
     }});
-    G.missionReports.push({
+    queueMissionReport(G, {
       // Stamp queue-time ordering so the UI shows this report in true
       // chronological order relative to other queued reports (combat etc.).
       // The other three mission-report push sites set this; the unopposed
@@ -2217,7 +2218,7 @@ function finalizeMissionRoll(
     opposer: { side: c.opposerSide, leaderIds: oppLeaderIds, dice: opposerDice, successes: oppSuccesses, faces: oppFaces },
     result: succeeded ? 'success' : 'failure',
   }});
-  (G.missionReports ??= []).push({
+  queueMissionReport(G, {
     seq: G.turnLog.length,
     missionId: pm.missionId,
     resolverSide: pm.resolverSide,
@@ -4568,7 +4569,7 @@ export function resolveWookieGuardianOffer(G: GameState, accept: boolean): { ok:
     );
     // Push a fail-report so the player sees a modal explaining why the
     // mission was auto-stopped (instead of the mission silently vanishing).
-    (G.missionReports ??= []).push({
+    queueMissionReport(G, {
       seq: G.turnLog.length,
       missionId: pm.missionId,
       resolverSide: pm.resolverSide,
