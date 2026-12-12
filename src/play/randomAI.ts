@@ -156,11 +156,12 @@ const LOYALTY_YIELD_W: number = (() => {
  *  queued by the turn-4 build reaches the board before most games end. Scaled
  *  by what the best target would actually unlock (full at a Star Destroyer
  *  world, none for the small conversions), tapering with the build turns left.
+ *  Applies at assignment only (not to Command-phase reveal ordering).
  *  ON since 2026-12-11: MCTS self-play, 90 games/arm (seeds 1, 31 base; 61 RoE),
  *  off -> on: turn-1 loyalty mission 0% -> 46%, SD worlds Imperial-loyal at the
- *  turn-2 build 13% -> 19%, SDs on board t5 3.18 -> 3.31 and t7 3.87 -> 3.98,
- *  Empire wins 22 -> 22. The base game carries it (t7 3.91 -> 4.17); in RoE the
- *  SD count is flat (t7 3.79 -> 3.63) while Empire wins went 9 -> 11.
+ *  turn-2 build 13% -> 19%, SDs on board t5 3.18 -> 3.33 and t7 3.87 -> 4.06,
+ *  Empire wins 22 -> 28. The base game carries the SD gain (t7 3.91 -> 4.27); in
+ *  RoE the SD count is flat (t7 3.79 -> 3.68), Empire wins 9 -> 13.
  *  SWR_EMPIRE_LOYALTY_EARLY=0 disables. */
 const EMPIRE_LOYALTY_EARLY: boolean = (() => {
   try {
@@ -1311,7 +1312,7 @@ const SABOTAGE_CLEAR_MULT: number = (() => {
 /** A mission's situational adjustment: amplify or suppress based on board
  *  state. E.g. capture missions are worthless if Empire already holds a
  *  captured leader; probe missions are worthless once base is revealed. */
-function missionSituationalAdjust(G: GameState, missionId: string, side: Side): number {
+function missionSituationalAdjust(G: GameState, missionId: string, side: Side, atAssignment = false): number {
   let adj = 0;
   if (side === 'Empire') {
     // Standing tax the Rebel's sabotage markers are levying on Imperial
@@ -1448,7 +1449,11 @@ function missionSituationalAdjust(G: GameState, missionId: string, side: Side): 
       adj += Math.min(buildTurnsLeft, 7); // up to +7 early → 0 by end-game
     }
   }
-  if (side === 'Empire' && EMPIRE_LOYALTY_EARLY && EMPIRE_LOYALTY_GAIN[missionId]) {
+  // Assignment only: once the mission is on the board, loyalty pays at the next
+  // build whenever in the round it is revealed, so a reveal-time bonus would only
+  // reorder the turn (test-destroyed-world-809: it put Rule by Fear ahead of the
+  // base assault at Yavin).
+  if (side === 'Empire' && atAssignment && EMPIRE_LOYALTY_EARLY && EMPIRE_LOYALTY_GAIN[missionId]) {
     const gain = EMPIRE_LOYALTY_GAIN[missionId];
     let best = 0;
     for (const t of missionTargets(G, 'Empire', missionId).systemIds) {
@@ -3430,7 +3435,7 @@ function planAssignment(G: GameState, side: Side): Array<{ missionId: string; le
   const computePlanForMission = (missionId: string, availableLeaders: LeaderId[]): Plan | null => {
     const card = G.catalog.missions[missionId];
     if (!card || !card.skill) return null;
-    const sit = missionSituationalAdjust(G, missionId, side);
+    const sit = missionSituationalAdjust(G, missionId, side, true);
     if (sit < -5) return null;
     const cost = card.skillCost;
     // Rank leaders by skill fit for this mission (best first).
