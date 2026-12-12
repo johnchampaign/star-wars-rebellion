@@ -66,6 +66,7 @@ import type { GameState, Side, LeaderId, ChoiceRequest } from '../engine/types';
 import type { RebellionAction } from '../adapter/rebellionAction';
 import { makeOnlinePhases, makeOnlineCombat } from '../online/onlineEngine';
 import type { System, MaskRect, ExpansionConfig } from '../types';
+import { lastOpponentCues, type OpponentCue, type OpponentCueRun } from './opponentCues';
 
 // Active engine handles. Module-level so PlayTab AND its module-scope
 // sub-components/helpers all call the same `phases.*`/`combat.*`. The PlayTab
@@ -603,6 +604,13 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   // a brief dismissible summary.
   const [aiActivity, setAiActivity] = useState<AiActivityLine[]>([]);
   const aiActivitySeenIdxRef = useRef<number>(0);
+  // #894: the opponent's last actions drawn ON the board (routes, placements,
+  // mission outcomes) with a step-through caption. Pure UI state: showing,
+  // hiding or replaying a cue never touches the engine. `cueStep` null = all.
+  const [cueRun, setCueRun] = useState<OpponentCueRun | null>(null);
+  const [cueShown, setCueShown] = useState(false);
+  const [cueStep, setCueStep] = useState<number | null>(null);
+  const cueAutoShownRef = useRef<string>('');
   // Game-over modal: shown once when the game ends, dismissible (the inline
   // banner stays as a persistent reminder). Player report #195 asked for a
   // proper "you won / you lost" dialogue rather than only the easy-to-miss
@@ -1144,6 +1152,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     aiActivitySeenIdxRef.current = 0;
     aiActivityInitRef.current = false;
     setAiActivity([]);
+    setCueRun(null); setCueShown(false); cueAutoShownRef.current = '';
     setObjectiveNoticeQueue([]);
     setDrawnObjectiveQueue([]);
     setLeaderRescuedQueue([]);
@@ -1554,6 +1563,40 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     const summary = summarizeAiActions(Gn, aiActivitySeenIdxRef.current, ai);
     aiActivitySeenIdxRef.current = Gn.turnLog.length;
     if (summary.length) setAiActivity(summary);
+  }, [tick, humanSide]);
+
+  // #894: refresh the opponent-cue run at the same "human in control"
+  // checkpoint (so a mission whose follow-up choice is still open never shows
+  // its consequence early). A new run since the viewer's last turn pops onto
+  // the board on its own; once the viewer acts again it folds back into the
+  // "Last opponent action" button. Runs on load/resume too, so a returning
+  // player (online or a resumed save) sees what happened while they were away.
+  useEffect(() => {
+    const Gn = gameRef.current;
+    if (!Gn || Gn.phase === 'Setup') return;
+    const ai: Side = humanSide === 'Rebel' ? 'Empire' : 'Rebel';
+    const reportsPending = (Gn.missionReports?.length ?? 0) > 0
+      || (Gn.combatReports?.length ?? 0) > 0 || (Gn.objectiveReports?.length ?? 0) > 0;
+    const humanInControl = Gn.isGameOver || (Gn.currentPlayer === humanSide && !aiOwesChoice(Gn, ai)
+      && !reportsPending && !Gn.pendingChoice && !Gn.pendingCombat && !Gn.pendingMission);
+    if (!humanInControl) return;
+    const run = lastOpponentCues(Gn, humanSide);
+    if (!run) { setCueRun(null); setCueShown(false); return; }
+    const sig = `${humanSide}:${run.key}:${run.cues.length}:${run.cues[run.cues.length - 1].key}`;
+    setCueRun((prev) => {
+      const prevSig = prev ? `${humanSide}:${prev.key}:${prev.cues.length}:${prev.cues[prev.cues.length - 1].key}` : '';
+      return prevSig === sig && prev?.fresh === run.fresh ? prev : run;
+    });
+    if (run.fresh && cueAutoShownRef.current !== sig) {
+      cueAutoShownRef.current = sig;
+      setCueShown(true);
+      setCueStep(null);
+    } else if (!run.fresh && cueAutoShownRef.current === sig) {
+      // The viewer has taken their turn: fold the cues away once. A replay
+      // they ask for afterwards stays up until they hide it.
+      cueAutoShownRef.current = `${sig}:folded`;
+      setCueShown(false);
+    }
   }, [tick, humanSide]);
 
   // #179 (online): let a player declare "pass" during the OPPONENT's Command
@@ -2235,6 +2278,14 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         <UnitRoster G={G} side={otherSide(humanSide)} />
       </div>
 
+      {cueRun && G.phase !== 'Setup' && (
+        <OpponentCuePanel
+          G={G} run={cueRun} shown={cueShown} step={cueStep}
+          onShow={() => { setCueShown(true); setCueStep(cueRun.cues.length > 1 ? 0 : null); }}
+          onHide={() => setCueShown(false)}
+          onStep={setCueStep}
+        />
+      )}
       <Board
         G={G}
         systems={systemsRef.current}
@@ -2245,6 +2296,10 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
             ? empireRuledOutSystems(G)
             : null
         }
+        cues={cueShown && cueRun
+          ? (cueStep === null ? cueRun.cues : cueRun.cues.slice(cueStep, cueStep + 1))
+          : null}
+        cueNumberFrom={cueShown && cueRun && cueRun.cues.length > 1 ? (cueStep ?? 0) + 1 : null}
       />
 
       {/* Setup panels. Setup is concurrent: each player sets up their OWN side.
@@ -9044,8 +9099,184 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
   );
 }
 
-function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSystemIds, onSystemClick, selectedSystemIds }: {
+/** #894 — caption + controls for the opponent's last actions. Sits right above
+ *  the board and never blocks it: no OK click, and every button only changes
+ *  what is drawn (it never submits a game action). With several actions the
+ *  player can step through them in order or see them all at once. */
+function OpponentCuePanel({ run, shown, step, onShow, onHide, onStep }: {
+  G: GameState; run: OpponentCueRun; shown: boolean; step: number | null;
+  onShow: () => void; onHide: () => void; onStep: (s: number | null) => void;
+}) {
+  const color = sideColor(run.side);
+  const n = run.cues.length;
+  const box: React.CSSProperties = {
+    margin: '6px 0', padding: '6px 10px', borderRadius: 6, fontSize: 12,
+    background: 'rgba(20,30,45,0.95)', border: `1px solid ${color}`, maxWidth: DISPLAY_W,
+  };
+  if (!shown) {
+    return (
+      <div style={{ margin: '6px 0' }}>
+        <button className="tab-button" style={{ fontSize: 12 }} onClick={onShow}
+          title="Show the opponent's last actions on the board again">
+          ▸ Last opponent action{n > 1 ? `s (${n})` : ''}
+        </button>
+      </div>
+    );
+  }
+  const btn: React.CSSProperties = { padding: '1px 8px', fontSize: 11, marginLeft: 4 };
+  const items = step === null ? run.cues.map((c, i) => ({ c, i })) : [{ c: run.cues[step], i: step }];
+  return (
+    <div style={box} data-testid="opponent-cue-panel">
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginBottom: 4 }}>
+        <strong style={{ color }}>
+          {run.side} — {run.fresh ? 'since your last turn' : 'last actions'}
+        </strong>
+        <span style={{ flex: 1 }} />
+        {n > 1 && (
+          <>
+            <button className="tab-button" style={btn} aria-label="Previous action"
+              onClick={() => onStep(step === null ? n - 1 : Math.max(0, step - 1))}
+              disabled={step === 0}>◀</button>
+            <span style={{ color: '#cfe2f5', minWidth: 64, textAlign: 'center' }}>
+              {step === null ? `all ${n}` : `${step + 1} of ${n}`}
+            </span>
+            <button className="tab-button" style={btn} aria-label="Next action"
+              onClick={() => onStep(step === null ? 0 : Math.min(n - 1, step + 1))}
+              disabled={step === n - 1}>▶</button>
+            <button className="tab-button" style={btn} onClick={() => onStep(null)}
+              disabled={step === null}>All</button>
+          </>
+        )}
+        <button className="tab-button" style={btn} onClick={onHide}>Hide</button>
+      </div>
+      {items.map(({ c, i }) => (
+        <div key={c.key} style={{ color: '#cfe2f5', marginTop: 2 }}>
+          <span style={{ fontWeight: 700, color: '#fff' }}>{n > 1 ? `${i + 1}. ` : ''}{c.title}</span>
+          {c.details.length > 0 && (step === null
+            ? <span style={{ color: '#aab8c8' }}> — {c.details.join('; ')}</span>
+            : (
+              <ul style={{ margin: '2px 0 0 18px', padding: 0 }}>
+                {c.details.map((d, k) => <li key={k}>{d}</li>)}
+              </ul>
+            ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const CUE_MARK_COLOR: Record<string, string> = {
+  placed: '#9fe870', queued: '#ffd54a', loyalty: '#f5f0c8', subjugated: '#f5f0c8',
+  liberated: '#f5f0c8', destroyed: '#ff7b6b', captured: '#ff7b6b', battle: '#ffb050',
+  mission: '#e9a6ff', leader: '#ffffff', base: '#80dc78',
+};
+
+/** #894 — the opponent's last actions drawn on the board: an arrow per moved
+ *  group (one per origin, so converging fleets show every route), rings and
+ *  "+2 Stormtroopers" labels for placements (a dashed ring for the build
+ *  queue, so it never reads as a unit on the board), and the mission / loyalty
+ *  / battle outcome at the system it hit. Static SVG — no animation, no art
+ *  needed — and pointer-transparent, so the board stays fully usable. */
+function CueOverlay({ cues, systems, masks, numberFrom, boardScale }: {
+  cues: OpponentCue[]; systems: System[]; masks: MaskRect[]; numberFrom: number | null; boardScale: number;
+}) {
+  const pos = (id: string): { x: number; y: number } | null => {
+    const s = systems.find((q) => q.id === id);
+    if (s) return { x: s.boardPos.x * SCALE, y: s.boardPos.y * SCALE };
+    if (id === 'rebel-base-space') {
+      const r = masks.find((m) => m.kind === 'rebel-base');
+      if (r) return { x: (r.x + r.width / 2) * boardScale, y: (r.y + r.height / 2) * boardScale };
+    }
+    return null;
+  };
+  const stack = new Map<string, number>(); // labels already drawn at a system
+  const label = (key: string, x: number, y: number, text: string, fill: string, k: number) => (
+    <text key={key} x={x} y={y - MARKER_R - 12 - k * 14} textAnchor="middle"
+      style={{ fill, fontSize: 12, fontWeight: 700, stroke: '#000', strokeWidth: 3, paintOrder: 'stroke' }}>
+      {text}
+    </text>
+  );
+  const out: React.ReactNode[] = [];
+  cues.forEach((cue, ci) => {
+    const color = sideColor(cue.side);
+    cue.arrows.forEach((a, ai) => {
+      const p1 = pos(a.from); const p2 = pos(a.to);
+      if (!p1 || !p2) return;
+      const dx = p2.x - p1.x; const dy = p2.y - p1.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len; const uy = dy / len;
+      const pad = MARKER_R + 6;
+      const x1 = p1.x + ux * pad; const y1 = p1.y + uy * pad;
+      const x2 = p2.x - ux * (pad + 2); const y2 = p2.y - uy * (pad + 2);
+      const retreat = a.kind === 'retreat';
+      const stroke = retreat ? '#c8cdd6' : color;
+      out.push(
+        <g key={`a-${cue.key}-${ai}`}>
+          <line x1={x1} y1={y1} x2={x2} y2={y2}
+            style={{ stroke: '#000', strokeWidth: 7, strokeOpacity: 0.55, strokeLinecap: 'round' }} />
+          <line x1={x1} y1={y1} x2={x2} y2={y2}
+            markerEnd={`url(#cue-head-${retreat ? 'retreat' : cue.side})`}
+            style={{ stroke, strokeWidth: 3.5, strokeLinecap: 'round', strokeDasharray: retreat ? '7 5' : undefined }} />
+          <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6} textAnchor="middle"
+            style={{ fill: '#fff', fontSize: 11, fontWeight: 700, stroke: '#000', strokeWidth: 3, paintOrder: 'stroke' }}>
+            {a.label}
+          </text>
+        </g>,
+      );
+    });
+    cue.marks.forEach((m, mi) => {
+      const p = pos(m.systemId);
+      if (!p) return;
+      const k = stack.get(m.systemId) ?? 0;
+      stack.set(m.systemId, k + 1);
+      const fill = CUE_MARK_COLOR[m.kind] ?? '#fff';
+      if (m.kind === 'placed' || m.kind === 'queued') {
+        out.push(
+          <circle key={`r-${cue.key}-${mi}`} cx={p.x} cy={p.y} r={MARKER_R + 9}
+            style={{ fill: 'none', stroke: fill, strokeWidth: 3,
+              strokeDasharray: m.kind === 'queued' ? '5 4' : undefined }} />,
+        );
+      }
+      out.push(label(`l-${cue.key}-${mi}`, p.x, p.y, m.label, fill, k));
+    });
+    if (numberFrom !== null) {
+      const at = cue.targetSystemId ?? cue.marks[0]?.systemId ?? cue.arrows[0]?.to;
+      const p = at ? pos(at) : null;
+      if (p) {
+        out.push(
+          <g key={`n-${cue.key}`}>
+            <circle cx={p.x - MARKER_R - 8} cy={p.y + MARKER_R + 4} r={10}
+              style={{ fill: color, stroke: '#000', strokeWidth: 1.5 }} />
+            <text x={p.x - MARKER_R - 8} y={p.y + MARKER_R + 8} textAnchor="middle"
+              style={{ fill: '#fff', fontSize: 12, fontWeight: 800 }}>{numberFrom + ci}</text>
+          </g>,
+        );
+      }
+    }
+  });
+  const head = (id: string, fill: string) => (
+    <marker key={id} id={id} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" style={{ fill }} />
+    </marker>
+  );
+  return (
+    <g pointerEvents="none" data-testid="opponent-cue-overlay">
+      <defs>
+        {head('cue-head-Rebel', sideColor('Rebel'))}
+        {head('cue-head-Empire', sideColor('Empire'))}
+        {head('cue-head-retreat', '#c8cdd6')}
+      </defs>
+      {out}
+    </g>
+  );
+}
+
+function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSystemIds, onSystemClick, selectedSystemIds, cues, cueNumberFrom }: {
   G: GameState; systems: System[]; masks: MaskRect[];
+  // #894: the opponent's last actions to draw on top of the board, and the
+  // number of the first one (null = don't number, a single cue).
+  cues?: OpponentCue[] | null;
+  cueNumberFrom?: number | null;
   eliminatedSystemIds?: Set<string> | null;
   humanSide?: Side;
   // Picker mode: highlight a set of candidate systems with a green ring and
@@ -9728,6 +9959,9 @@ function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSys
               {rbsUnits} Rebel unit{rbsUnits === 1 ? '' : 's'} staged
             </text>
           </g>
+        )}
+        {cues && cues.length > 0 && (
+          <CueOverlay cues={cues} systems={systems} masks={masks} numberFrom={cueNumberFrom ?? null} boardScale={BOARD_SCALE} />
         )}
       </svg>
 

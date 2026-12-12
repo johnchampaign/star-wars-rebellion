@@ -1536,6 +1536,10 @@ export function activateSystem(
       // Total units moved (log-format v2) — `orders` alone was the source-system
       // count, which hid whether an activation actually moved any force.
       unitsMoved: moveOrders.reduce((a, o) => a + o.unitInstanceIds.length, 0),
+      // Per-origin groups (#894), the same shape as the activation report, so
+      // the opponent's board cue can draw a route from each source system even
+      // after the report itself has been dismissed.
+      moves: reportMoves,
     },
   });
 
@@ -1694,7 +1698,9 @@ export function revealMission(
   };
   G.pendingMission = pending;
 
-  log(G, { kind: 'reveal-mission', side, payload: { missionId, targetSystemId, isAttempt: card.isAttempt } });
+  // leaderIds (#894): the assigned leaders are public even face-down, and they
+  // stand in the target system from here on; the opponent's board cue names them.
+  log(G, { kind: 'reveal-mission', side, payload: { missionId, targetSystemId, isAttempt: card.isAttempt, leaderIds: [...assigned.leaderIds] } });
 
   // Pre-opposition Special-card triggers.
   // Blindside (Empire/Boba|Greejatus): if Boba or Greejatus is the resolver

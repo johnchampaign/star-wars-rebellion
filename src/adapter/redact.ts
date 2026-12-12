@@ -89,6 +89,12 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   'reveal-base', 'capture-leader', 'rescue-leader', 'auto-rescue',
   'eliminate-leader', 'leader-flipped', 'return-leader', 'leader-replaced',
   'refresh-retrieve', 'sabotage-removed', 'death-star-completed',
+  // Unit movement (#894). Board positions are public, so a system activation
+  // and every unit it (or a mission) moves are things both players watch
+  // happen; the opponent's board cue draws its routes from these. A move that
+  // names the still-hidden base or the Rebel Base space is dropped by the base
+  // scrub below, exactly like the activation report.
+  'activate-system', 'move-unit',
 ]);
 
 /** Log kinds whose payload a side PAID for and must be able to read back, even
@@ -113,20 +119,22 @@ const OWN_INTEL_KINDS: ReadonlySet<string> = new Set([
  *  the Rebel base is hidden from this viewer, drop any surviving entry that
  *  names the secret base system or the Rebel-Base staging space — except the
  *  viewer's own paid-for intel (OWN_INTEL_KINDS). */
+export function logEntryVisibleTo(
+  e: GameState['turnLog'][number], viewer: Side | null, baseHidden: boolean, baseSystemId: string | undefined,
+): boolean {
+  const own = viewer != null && (e as { side?: Side }).side === viewer;
+  if (!own && !PUBLIC_LOG_KINDS.has(e.kind)) return false;
+  if (baseHidden && !(own && OWN_INTEL_KINDS.has(e.kind))) {
+    const s = JSON.stringify(e);
+    if (s.includes('rebel-base') || (baseSystemId && s.includes(baseSystemId))) return false;
+  }
+  return true;
+}
+
 function redactLog(
   log: GameState['turnLog'], viewer: Side | null, baseHidden: boolean, baseSystemId: string | undefined,
 ): GameState['turnLog'] {
-  const out: GameState['turnLog'] = [];
-  for (const e of log) {
-    const own = viewer != null && (e as { side?: Side }).side === viewer;
-    if (!own && !PUBLIC_LOG_KINDS.has(e.kind)) continue;
-    if (baseHidden && !(own && OWN_INTEL_KINDS.has(e.kind))) {
-      const s = JSON.stringify(e);
-      if (s.includes('rebel-base') || (baseSystemId && s.includes(baseSystemId))) continue;
-    }
-    out.push(e);
-  }
-  return out;
+  return log.filter((e) => logEntryVisibleTo(e, viewer, baseHidden, baseSystemId));
 }
 
 /** System-activation reports are public (board positions are visible to both),
