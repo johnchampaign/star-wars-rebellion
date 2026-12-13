@@ -33,6 +33,7 @@ import { COST_OBJECTIVES, objectiveProgress, objectiveConditionMet, objectiveRep
 // Empire strike-fleet plan layer (#539) — a stateful delivery executor recomputed
 // pure from public state each turn. Env-gated (SWR_EMPIRE_PLANNER=1); off by
 // default → byte-identical to the pre-planner scorer.
+import { deriveRebelStrikePlan, rebelPlanBonus, REBEL_PLANNER, type RebelStrikePlan } from './rebelPlanner';
 import { derivePlan, planSystemBonus, deployProximityScore, PLANNER_ENABLED, HUNT_OCCUPY_ENABLED, empireSearchedSet, type StrikeFleetPlan } from './empirePlanner';
 import { log as logEvent } from '../engine/log';
 import { rankerCoversSide, rankCandidates, RANKER_ROLLOUT } from './candidateRanker';
@@ -4334,6 +4335,46 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
     return G.catalog.unitTypes[u.typeId]?.class !== 'structure';
   }).length;
 
+  // plannedMoveOrders is pure and per-target; the Rebel planner and the scoring
+  // loop below both ask for it, so compute each system's answer once.
+  const plannedMemo = new Map<string, phases.MoveOrder[]>();
+  const plannedFor = (sid: SystemId): phases.MoveOrder[] => {
+    let o = plannedMemo.get(sid);
+    if (!o) { o = plannedMoveOrders(G, side, sid); plannedMemo.set(sid, o); }
+    return o;
+  };
+  // SWR_REBEL_PLANNER (#867): one target to mass on and strike. See rebelPlanner.ts.
+  let rebelPlan: RebelStrikePlan | null = null;
+  if (REBEL_PLANNER && side === 'Rebel' && baseDist && !(rebelBaseExposed(G) && rebelBaseThreatened(G))) {
+    const objHand = rebelObjHand;
+    rebelPlan = deriveRebelStrikePlan(G, {
+      planned: (sid) => plannedFor(sid).map((o) => {
+        const ss = G.map.systems[o.fromSystemId];
+        return { fromSystemId: o.fromSystemId, units: o.unitInstanceIds
+          .map((id) => ss?.units.find((u) => u.instanceId === id))
+          .filter((u): u is NonNullable<typeof u> => !!u) };
+      }),
+      distFromBase: (sid) => distFrom(baseDist, sid),
+      objectiveMatches: (sid) => {
+        if (objHand.length === 0) return 0;
+        const ss = G.map.systems[sid];
+        const impUnits = (ss?.units ?? []).filter((u) => u.side === 'Empire');
+        const hp = (th: string) => impUnits.filter((u) => G.catalog.unitTypes[u.typeId]?.theater === th)
+          .reduce((a, u) => a + (G.catalog.unitTypes[u.typeId]?.health.value ?? 0), 0);
+        const has = (id: string) => objHand.includes(id);
+        let n = 0;
+        if (has('crippling-blow-1') && hp('ground') >= 3) n++;
+        if (has('rebel-assault-1') && impUnits.some((u) => u.typeId === 'star-destroyer' || u.typeId === 'super-star-destroyer')) n++;
+        if (has('major-victory-3') && hp('space') >= 3) n++;
+        if (has('liberation-2') && ss?.subjugated && hp('ground') > 0) n++;
+        if (has('raid-imperial-factory-3') && G.catalog.systems[sid]?.resources?.some((r) => r.shape === 'square')) n++;
+        if (has('seize-control-2') && ss?.sabotage) n++;
+        if (has('decisive-victory-1') && hp('space') > 0 && hp('ground') > 0) n++;
+        return n;
+      },
+    });
+  }
+
   const systemScore = new Map<string, number>();
   for (const sysId of allSystemIds) {
     let ts = 0;
@@ -4354,7 +4395,7 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
     // bring": the no-op guard, the strength gates and the executor all read the
     // same answer, so the AI can no longer pick a move on a promise the
     // executor then breaks.
-    const plannedHere = plannedMoveOrders(G, side, sysId);
+    const plannedHere = plannedFor(sysId);
     const plannedUnits = plannedHere.flatMap((o) => {
       const ss = G.map.systems[o.fromSystemId];
       return o.unitInstanceIds
@@ -4938,6 +4979,7 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
           if (has('cut-supply-lines-1') && sys.loyalty === 'imperial') ts += near(impWithUnitOrSab, 3);
           if (has('threaten-the-core-1') && (sysId === 'coruscant' || (G.catalog.adjacency['coruscant'] ?? []).includes(sysId))) ts += 6;
         }
+        ts += rebelPlanBonus(rebelPlan, sysId);
       }
       // ROUT GUARD — the missing half of the Rebel attack gate (player report
       // #752: "the rebel ai really starts doing weird things, attacked my star
