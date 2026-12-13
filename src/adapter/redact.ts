@@ -18,7 +18,9 @@
 //     a curated allowlist of PUBLIC events (combat, loyalty/reputation, builds,
 //     mission reveals, captures, …) plus the VIEWER'S OWN side-tagged entries
 //     survive; the codec snapshot, base pick, hand draws, face-down missions,
-//     and peeks are dropped, with a base-location scrub on top while hidden.
+//     and peeks are dropped. While the base is hidden, anything that says
+//     where it is goes too (locatesHiddenBase) — but NOT public events that
+//     merely happen at its system: dropping those was itself the leak.
 //
 // What's public (kept): leader pools, leaders/units on the board, the Rebel
 // Base space contents, eliminated/captured leaders, attachment rings, the build
@@ -38,7 +40,7 @@ export const HIDDEN = '__hidden__';
 // system destruction). DEFAULT-DENY: any kind NOT in this set is dropped from
 // the redacted log, so an unclassified or future event can never leak hidden
 // info (a hand draw, a face-down mission assignment, the base pick, the codec
-// snapshot, a peek effect, …). A second base-location scrub runs on top.
+// snapshot, a peek effect, …). A base-location check runs on top.
 export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   'phase', 'advance-time', 'pass', 'done', 'game-over',
   // Missions are public once revealed/resolved. Face-down assignment uses the
@@ -60,8 +62,7 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   // been played at all (#732). Only the PLAY is public: whatever the card then
   // SEARCHES for stays hidden, because those results carry their own
   // '*-applied' kinds which are (correctly) not listed here — RR: a card that
-  // fetches a mission "does not reveal the mission card to his opponent". A
-  // play that names the still-hidden base is dropped by the base scrub below.
+  // fetches a mission "does not reveal the mission card to his opponent".
   'action-card-play',
   // Combat is fully public.
   'combat-begin', 'combat-attack', 'combat-tactic', 'combat-tactic-effect',
@@ -91,43 +92,75 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   'refresh-retrieve', 'sabotage-removed', 'death-star-completed',
   // Unit movement (#894). Board positions are public, so a system activation
   // and every unit it (or a mission) moves are things both players watch
-  // happen; the opponent's board cue draws its routes from these. A move that
-  // names the still-hidden base or the Rebel Base space is dropped by the base
-  // scrub below, exactly like the activation report.
+  // happen; the opponent's board cue draws its routes from these.
   'activate-system', 'move-unit',
 ]);
 
-/** Log kinds whose payload a side PAID for and must be able to read back, even
- *  though it names the still-hidden Rebel base. The base scrub below is a blunt
- *  substring match, so without this exemption a SUCCESSFUL Long Range Probe was
- *  the one outcome the Empire never got told about: "the Rebel player must tell
- *  you if the Rebel base is in this system" (assets/missions.json), and the yes
- *  answer names the base — so the Empire's own log entry was dropped, leaving
- *  only `mission-unopposed` + `mission-discard` and no answer anywhere in the
- *  interface (#756). A miss survived the scrub, so only a correct guess was
- *  silently swallowed. Exempt ONLY entries tagged with the VIEWER'S OWN side:
- *  the Empire chose that system itself, so this can never tell them anything
- *  the card doesn't already grant. */
-const OWN_INTEL_KINDS: ReadonlySet<string> = new Set([
-  'probe-result', // Long Range Probe's yes/no answer.
+/** Log kinds whose CONTENT is derived from where the Rebel base is: the base
+ *  pick, the setup record, and the answers to base-hunting cards. While the base
+ *  is hidden these are never shown to anyone but the side that earned them
+ *  (OWN_INTEL_KINDS). None of them is in PUBLIC_LOG_KINDS today; listing them
+ *  here keeps that true even if one is ever made public by mistake. */
+const BASE_INTEL_KINDS: ReadonlySet<string> = new Set([
+  'pick-rebel-base', 'setup', 'probe-result', 'local-rumors-reveal',
+  'break-their-will-probe', 'homing-beacon-place', 'interrogation-droid-named-systems',
+  'show-no-fear-revealed',
 ]);
+
+/** Base-hunting answers the Empire PAID for and must be able to read back even
+ *  though they name or narrow the hidden base: Long Range Probe's yes/no (#756 —
+ *  "the Rebel player must tell you if the Rebel base is in this system"), Local
+ *  Rumors and Break Their Will (is it in this region?), Homing Beacon (the
+ *  base's region). Exempt ONLY when tagged with the VIEWER'S OWN side: the
+ *  viewer played the card, so this can never tell them more than it grants. */
+const OWN_INTEL_KINDS: ReadonlySet<string> = new Set([
+  'probe-result', 'local-rumors-reveal', 'break-their-will-probe', 'homing-beacon-place',
+]);
+
+/** Does this entry say WHERE the hidden base is? Only entries whose content
+ *  depends on the base's location do: the base-intel kinds, a reveal-base that
+ *  names the current base, or any payload field ABOUT the base (a key mentioning
+ *  "base") holding the base's system or a yes. An entry that merely happens to
+ *  name the base's system — a unit moving in or out of it, a mission or battle
+ *  there, the Empire's own fleet arriving — is ordinary public board activity.
+ *
+ *  This replaced a substring scrub (drop anything mentioning the base system or
+ *  the Rebel Base space) that leaked the very thing it guarded: the public
+ *  events that went missing were exactly the ones at the base's system — the
+ *  Empire's OWN mission, move or Death Star there vanished from its own log
+ *  and its activation report never appeared — so a player could read the base
+ *  off the gaps. It also hid public moves into and out of the Rebel Base space,
+ *  whose contents are public. The invariant now tested
+ *  (test-base-scrub-symmetry): a seat's view is the same whichever system the
+ *  base is really in, apart from intel that seat earned. */
+function locatesHiddenBase(e: { kind: string; payload?: Record<string, unknown> }, baseSystemId: string | undefined): boolean {
+  if (BASE_INTEL_KINDS.has(e.kind)) return true;
+  if (e.kind === 'reveal-base') return !!baseSystemId && e.payload?.systemId === baseSystemId;
+  return hasBaseField(e.payload, baseSystemId);
+}
+
+function hasBaseField(v: unknown, baseSystemId: string | undefined, key = ''): boolean {
+  if (Array.isArray(v)) return v.some((x) => hasBaseField(x, baseSystemId, key));
+  if (v && typeof v === 'object') {
+    return Object.entries(v as Record<string, unknown>).some(([k, x]) => hasBaseField(x, baseSystemId, k));
+  }
+  if (!/base/i.test(key)) return false;
+  return v === true || (!!baseSystemId && v === baseSystemId);
+}
 
 /** Per-entry log redaction (replaces the old wipe-the-whole-log stopgap). An
  *  entry is kept if it's a PUBLIC_LOG_KINDS event OR it's tagged with the
  *  viewer's OWN side (their own private actions — e.g. their own draws — which
  *  they already know). Everything else is dropped (default-deny). Then, while
  *  the Rebel base is hidden from this viewer, drop any surviving entry that
- *  names the secret base system or the Rebel-Base staging space — except the
- *  viewer's own paid-for intel (OWN_INTEL_KINDS). */
+ *  says where the base is (locatesHiddenBase) — except the viewer's own
+ *  paid-for intel (OWN_INTEL_KINDS). */
 export function logEntryVisibleTo(
   e: GameState['turnLog'][number], viewer: Side | null, baseHidden: boolean, baseSystemId: string | undefined,
 ): boolean {
   const own = viewer != null && (e as { side?: Side }).side === viewer;
   if (!own && !PUBLIC_LOG_KINDS.has(e.kind)) return false;
-  if (baseHidden && !(own && OWN_INTEL_KINDS.has(e.kind))) {
-    const s = JSON.stringify(e);
-    if (s.includes('rebel-base') || (baseSystemId && s.includes(baseSystemId))) return false;
-  }
+  if (baseHidden && !(own && OWN_INTEL_KINDS.has(e.kind)) && locatesHiddenBase(e, baseSystemId)) return false;
   return true;
 }
 
@@ -137,18 +170,15 @@ function redactLog(
   return log.filter((e) => logEntryVisibleTo(e, viewer, baseHidden, baseSystemId));
 }
 
-/** System-activation reports are public (board positions are visible to both),
- *  EXCEPT one that names the still-hidden Rebel base / base-staging space — its
- *  target or a source system would leak the base location. While the base is
- *  hidden from this viewer, drop any such report entirely. */
+/** System-activation reports are public: board positions, including the Rebel
+ *  Base space's contents, are visible to both players. While the base is hidden,
+ *  one would be dropped only if it said where the base is (none does today; the
+ *  check is kept so a future field about the base can't slip through). */
 function redactActivationReports(
   reports: GameState['activationReports'], baseHidden: boolean, baseSystemId: string | undefined,
 ): GameState['activationReports'] {
   if (!reports || !baseHidden) return reports;
-  return reports.filter((r) => {
-    const s = JSON.stringify(r);
-    return !(s.includes('rebel-base') || (baseSystemId ? s.includes(baseSystemId) : false));
-  });
+  return reports.filter((r) => !hasBaseField(r, baseSystemId));
 }
 
 /** Replace every entry with the HIDDEN sentinel, preserving the count. */

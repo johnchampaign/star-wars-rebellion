@@ -54,7 +54,20 @@ for (let i = 0; i < 3000 && !G.isGameOver && G.timeMarker < 5; i++) {
   if (i % 10 === 0) states.push(structuredClone(G));
   if (!stepOnce(G, actor)) break;
 }
+// Plant one public entry that says where the base is, mid-log. Real games
+// rarely have one since 2026-12-12 (the scrub now drops only entries that
+// locate the base, not every public event at its system), but the log must
+// still rebuild correctly when a reveal un-hides an entry in the middle.
+// It replaces one entry in place, in every sampled position that has it, so
+// the history stays consistent.
 states.push(structuredClone(G));
+{
+  const m = Math.floor(G.turnLog.length / 2);
+  for (const S of [G, ...states]) {
+    const e = S.turnLog[m];
+    if (e) S.turnLog[m] = { ...e, side: undefined, kind: 'reveal-base', payload: { reason: 'fixture', systemId: G.rebelBaseSystemId } };
+  }
+}
 // The same final position with the base revealed: entries that named the base
 // become visible to the Empire, in the MIDDLE of its log.
 const revealed = structuredClone(G);

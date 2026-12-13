@@ -83,8 +83,13 @@ console.log('[ the exemption does not leak the base to anyone else ]');
   const spec = redactStateForViewer(G, null);
   check('a spectator gets no probe-result at all',
     spec.turnLog.every((e) => e.kind !== 'probe-result'));
-  check("a spectator's log never names the base system",
-    !JSON.stringify(spec.turnLog).includes(target));
+  // Public events AT the base system are fine to show (a move, a battle): the
+  // leak would be a view that differs with where the base is. The base was
+  // 'never named' until 2026-12-12, and that gap itself gave the base away —
+  // see test-base-scrub-symmetry.
+  const elsewhere = Object.keys(G.map.systems).find((s) => s !== target && !G.catalog.systems[s]?.isCoruscant);
+  check("a spectator's log is the same wherever the base really is",
+    JSON.stringify(spec.turnLog) === JSON.stringify(redactStateForViewer({ ...G, rebelBaseSystemId: elsewhere }, null).turnLog));
   // Rebel-tagged entries naming the base must still be scrubbed for the Empire:
   // the exemption is keyed on the VIEWER'S OWN side, not on the kind alone.
   const G2 = structuredClone(G);

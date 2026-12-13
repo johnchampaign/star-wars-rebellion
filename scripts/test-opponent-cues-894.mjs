@@ -9,8 +9,8 @@
 //   - single-player and online agree: cues built from the full state equal the
 //     cues built from that seat's redacted online view;
 //   - nothing hidden leaks: while the base is hidden from the Empire, its cues
-//     never name the base system or the Rebel Base space, and no cue carries a
-//     face-down mission;
+//     are the same whichever system the base is really in, and no cue carries
+//     a face-down mission;
 //   - routes are real: every activation arrow ends at its target, starts next
 //     to it (or in the Rebel Base space), and the arrows add up to the units
 //     the log says moved;
@@ -66,7 +66,12 @@ function checkpoint(G, viewer) {
   check('no cue carries a face-down mission', !text.includes(HIDDEN));
   if (viewer === 'Empire' && !G.rebelBaseRevealed) {
     seen.hiddenBaseCheckpoints++;
-    check('hidden base never named', !text.includes(`"${G.rebelBaseSystemId}"`) && !text.includes('rebel-base'),
+    // The cues may show public events AT the base's system; what must not
+    // happen is cues that differ with where the base really is.
+    const elsewhere = Object.keys(G.map.systems).find((s) => s !== G.rebelBaseSystemId
+      && !G.catalog.systems[s]?.isCoruscant && !G.turnLog.some((e) => e.kind === 'reveal-base' && e.payload?.systemId === s));
+    check('cues do not depend on where the hidden base is',
+      text === JSON.stringify(lastOpponentCues({ ...G, rebelBaseSystemId: elsewhere }, viewer)),
       `base ${G.rebelBaseSystemId} at turn ${G.timeMarker}`);
   }
   // Fresh exactly when the opponent's latest VISIBLE action is after the
