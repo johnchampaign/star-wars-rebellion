@@ -3070,7 +3070,8 @@ export function resolveBreakTheirWillPick(G: GameState, systemId: SystemId): { o
   pushNotice(G, `btw-${systemId}-t${G.timeMarker}`, 'Break Their Will',
     inRegion
       ? `The Rebel base IS in ${named?.name ?? systemId}'s region.`
-      : `The Rebel base is NOT in ${named?.name ?? systemId}'s region.`);
+      : `The Rebel base is NOT in ${named?.name ?? systemId}'s region.`,
+    'Empire');
   G.pendingChoice = undefined;
   resumeMissionAfterChoice(G);
   return { ok: true };
@@ -5251,7 +5252,8 @@ export function resolveInterrogationDroidDecoyPick(G: GameState, systemIds: Syst
   }
   const names = shuffled.map((sid) => G.catalog.systems[sid]?.name ?? sid).join(', ');
   pushNotice(G, `interrogation-droid-t${G.timeMarker}`, 'Interrogation Droid',
-    `The Rebel base is one of these three systems: ${names}. Every other system has been ruled out on the map.`);
+    `The Rebel base is one of these three systems: ${names}. Every other system has been ruled out on the map.`,
+    'Empire');
   G.pendingChoice = undefined;
   resumeMissionAfterChoice(G);
   return { ok: true };
@@ -8443,6 +8445,7 @@ function applyAssignmentActionCardEffect(
         sameRegion
           ? `The Rebel base IS somewhere in ${sysName}'s region (Region ${region}). Focus your search there.`
           : `The Rebel base is NOT in ${sysName}'s region (Region ${region}). All ${ruledOut} systems in that region are ruled out on your probe map.`,
+        'Empire',
       );
       break;
     }
@@ -8563,6 +8566,7 @@ function applyAssignmentActionCardEffect(
           `proceeding-as-planned-no-projects-t${G.timeMarker}`,
           'Proceeding As Planned — no project to search',
           'The project deck is empty, so there was no project to search for. The leader was still placed.',
+          'Empire',
         );
         break;
       }
