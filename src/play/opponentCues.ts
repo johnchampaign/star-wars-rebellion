@@ -287,6 +287,16 @@ function buildCue(G: GameState, n: Named, g: Group, opp: Side): OpponentCue | nu
       case 'deploy':
         if (e.side === opp && sys) bump(placed, sys, q.typeId as string);
         break;
+      case 'deploy-undone': {
+        // The opponent took a placement back: don't show a unit that isn't there.
+        const inner = e.side === opp && sys ? placed.get(sys) : undefined;
+        const have = inner?.get(q.typeId as string) ?? 0;
+        if (inner && have > 0) {
+          if (have === 1) inner.delete(q.typeId as string); else inner.set(q.typeId as string, have - 1);
+          if (inner.size === 0) placed.delete(sys!);
+        }
+        break;
+      }
       case 'build-queue':
         if (e.side === opp) bump(queued, (q.sourceSystemId as string) ?? '', q.typeId as string);
         break;

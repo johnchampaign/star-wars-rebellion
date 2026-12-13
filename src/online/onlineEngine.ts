@@ -172,6 +172,7 @@ export function makeOnlinePhases(submit: Submit, canSubmit: () => boolean): type
     resolveBuildPicks: (_g: any, choices: any) => act({ kind: 'resolveBuildPicks', choices }),
     resolveDeployUnitPick: (_g: any, systemId: any) => act({ kind: 'resolveDeployUnitPick', systemId }),
     declineDeployUnit: (_g: any) => act({ kind: 'declineDeployUnit' }),
+    undoDeployUnit: (_g: any) => act({ kind: 'undoDeployUnit' }),
     resolveHandLimitDiscard: (_g: any, missionIds: any) => act({ kind: 'resolveHandLimitDiscard', missionIds }),
     resolveLeaderPoolEliminate: (_g: any, leaderId: any) => act({ kind: 'resolveLeaderPoolEliminate', leaderId }),
     resolveAssignSecondLeader: (_g: any, leaderId: any) => act({ kind: 'resolveAssignSecondLeader', leaderId }),

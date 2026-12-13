@@ -2434,6 +2434,19 @@ export type GameState = {
     // each system THIS refresh so the local-reinforcement test can subtract
     // them and only honour Bunkers that were already there (report #680).
     bunkersDeployedThisPhase?: Record<SystemId, number>;
+    // What each side has done so far in THIS deploy step, oldest first, so the
+    // last action can be taken back by the engine itself (undoDeployUnit). The
+    // play screen's own snapshot undo only works offline: online the server
+    // owns the state, and a locally restored snapshot is overwritten by the
+    // next poll (#896). `systemId: null` = sent back to build-queue space 1.
+    // `auto` = the engine returned it unprompted (nowhere legal to go) as a
+    // consequence of the pick before it, and is unwound together with it.
+    // `final` = the placement told someone something (a base reveal, a system
+    // newly searched, any other knock-on) and can no longer be taken back.
+    deployHistory?: {
+      side: Side; typeId: UnitTypeId; systemId: SystemId | null;
+      unit?: string; auto?: boolean; final?: boolean;
+    }[];
   };
   // Hand-limit discard queue (Refresh step 2). After drawing missions, any side
   // over the 10-card limit must discard down — processed one side at a time as a

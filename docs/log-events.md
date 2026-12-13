@@ -141,6 +141,7 @@ formats to `{ meta, humanSide, winner, events, snapshots, final }`.
 | `death-star-plans-success` | — | `{"objectiveId":"death-star-plans-2","systemId":"geonosis","destroyed":"u1002005","faces":["hit","direct-hit","` | src/engine/combat.ts |
 | `deploy` | One built unit deployed to a system (id + typeId). | `{"typeId":"corellian-corvette","systemId":"mygeeto","unit":"u1001701"}` | src/engine/mechanics.ts |
 | `deploy-declined-to-queue` | — | `{"typeId":"at-at"}` | src/engine/phases.ts |
+| `deploy-undone` | A deploy-step action taken back by the side still deploying (undoDeployUnit, #896). `systemId` is null when the action was "leave on build queue". Readers that count `deploy` entries subtract these. | `{"typeId":"x-wing","systemId":"kashyyyk","unit":"u1000002"}` | src/engine/phases.ts |
 | `deploy-returned-to-queue` | — | `{"typeId":"x-wing","reason":"all-systems-at-deploy-cap"}` | src/engine/phases.ts |
 | `destroy-system` | — | `{"systemId":"endor"}` | src/engine/mechanics.ts |
 | `destroy-unit` | One unit destroyed (id + typeId + where + cause). | `{"unit":"s100365","typeId":"stormtrooper","systemId":"mygeeto","cause":"cinematic-destroy"}` | src/engine/mechanics.ts |

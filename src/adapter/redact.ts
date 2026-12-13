@@ -85,7 +85,7 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   'build-queue', 'build-queue-advance', 'build-queue-destroy', 'build-from-icons',
   'brilliant-administrator-built', 'establish-trade-relations-built',
   'temporary-alliance-built', 'deploy', 'deploy-returned-to-queue',
-  'deploy-declined-to-queue', 'destroy-system', 'destroyed-system-overflow',
+  'deploy-declined-to-queue', 'deploy-undone', 'destroy-system', 'destroyed-system-overflow',
   // Leaders going public: revealed base, captures, rescues, eliminations.
   'reveal-base', 'capture-leader', 'rescue-leader', 'auto-rescue',
   'eliminate-leader', 'leader-flipped', 'return-leader', 'leader-replaced',

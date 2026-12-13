@@ -5581,6 +5581,12 @@ function buildRefreshReport(G: GameState, logStart: number): void {
         unitTypeId: (p.typeId as string) ?? '',
         systemId: (p.systemId as SystemId),
       });
+    } else if (k === 'deploy-undone' && sideOf && p.systemId) {
+      // A placement taken back during the deploy step (undoDeployUnit).
+      const d = pick(sideOf).deployed;
+      for (let i = d.length - 1; i >= 0; i--) {
+        if (d[i].unitTypeId === p.typeId && d[i].systemId === p.systemId) { d.splice(i, 1); break; }
+      }
     }
   }
   // Push Rebel first, then Empire — the UI shows them in this order.
@@ -6971,6 +6977,7 @@ function refreshDeployUnits(G: GameState, logStart: number): boolean {
   // Start the deploy-cap counter fresh for this Refresh phase.
   G.refreshPaused.deployedThisPhase = {};
   G.refreshPaused.bunkersDeployedThisPhase = {};
+  G.refreshPaused.deployHistory = [];
   return promoteNextDeployPick(G);
 }
 
@@ -7052,6 +7059,7 @@ export function promoteNextDeployPick(G: GameState): boolean {
         reason: legalDeployTargets(G, next.side, next.typeId).length === 0 ? 'no-legal-system' : 'all-systems-at-deploy-cap',
       }});
       r.pendingDeployPicks.shift();
+      (r.deployHistory ??= []).push({ side: next.side, typeId: next.typeId, systemId: null, auto: true });
       continue;
     }
     // NOTE: we intentionally do NOT auto-deploy when there is exactly one
@@ -7099,10 +7107,31 @@ export function resolveDeployUnitPick(G: GameState, systemId: SystemId): { ok: b
   // state changed between modal-post and player-submit.
   const cur = G.refreshPaused?.deployedThisPhase?.[pc.side]?.[systemId] ?? 0;
   if (cur >= 2) return { ok: false, reason: `deploy-cap-reached:${systemId}` };
+  const logBefore = G.turnLog.length;
+  // Bring the Empire's "ruled out" list up to date for this system first (it is
+  // filled in lazily), so the comparison below sees only what the placement
+  // itself adds. A Rebel placement never tells the Empire where the base is.
+  if (pc.side === 'Empire') M.recordEmpireSearched(G, [systemId]);
+  const searchedBefore = (G.empireSearchedRuledOut ?? []).includes(systemId);
+  const revealedBefore = !!G.rebelBaseRevealed;
   M.deployUnit(G, pc.side, pc.typeId, systemId);
   trackDeploy(G, pc.side, systemId, pc.typeId);
   G.pendingChoice = undefined;
   const r = G.refreshPaused;
+  if (r) {
+    // A placement can be taken back only while it has changed nothing but the
+    // board position itself: exactly the one 'deploy' log entry, no base
+    // reveal, no system newly ruled out for the Empire. Anything more has told
+    // a player something that removing the unit again cannot untell. The Death
+    // Star also replaces its under-construction marker, so it is final too.
+    const entry = G.turnLog[logBefore];
+    const unit = entry?.kind === 'deploy' ? (entry.payload as { unit?: string } | undefined)?.unit : undefined;
+    const quiet = G.turnLog.length === logBefore + 1
+      && (pc.side !== 'Empire' || (G.empireSearchedRuledOut ?? []).includes(systemId) === searchedBefore)
+      && !!G.rebelBaseRevealed === revealedBefore
+      && pc.typeId !== 'death-star' && !!unit;
+    (r.deployHistory ??= []).push({ side: pc.side, typeId: pc.typeId, systemId, unit, ...(quiet ? {} : { final: true }) });
+  }
   if (r?.pendingDeployPicks) r.pendingDeployPicks.shift();
   if (promoteNextDeployPick(G)) return { ok: true };
   // All deploys done — finish refresh.
@@ -7125,12 +7154,90 @@ export function declineDeployUnit(G: GameState): { ok: boolean; reason?: string 
   log(G, { kind: 'deploy-declined-to-queue', side: pc.side, payload: { typeId: pc.typeId } });
   G.pendingChoice = undefined;
   const r = G.refreshPaused;
+  if (r) (r.deployHistory ??= []).push({ side: pc.side, typeId: pc.typeId, systemId: null });
   if (r?.pendingDeployPicks) r.pendingDeployPicks.shift();
   if (promoteNextDeployPick(G)) return { ok: true };
   // All deploys done — finish refresh.
   const logStart = r?.logStart ?? 0;
   G.refreshPaused = undefined;
   finishRefreshAfterDeploy(G, logStart);
+  return { ok: true };
+}
+
+/** How many of `side`'s deploy-step actions can still be taken back right now:
+ *  its own most recent picks, back to the first one that is final (or to the
+ *  other side's turn to deploy). Units the engine sent back to the build queue
+ *  on its own don't count; they are unwound with the pick they followed. */
+export function deployUndoDepth(G: GameState, side: Side): number {
+  const pc = G.pendingChoice;
+  if (!pc || pc.kind !== 'DeployUnitPick' || pc.side !== side) return 0;
+  const h = G.refreshPaused?.deployHistory ?? [];
+  let n = 0;
+  for (let i = h.length - 1; i >= 0; i--) {
+    const e = h[i];
+    if (e.side !== side || e.final) break;
+    if (!e.auto) n++;
+  }
+  return n;
+}
+
+/** Take back the most recent deploy-step action of the side now deploying: a
+ *  placed unit comes off the board, a unit left on the build queue comes off
+ *  space 1, and it is offered again. Works on the authoritative state, so it is
+ *  the undo online games use (#896: the play screen's snapshot undo restored a
+ *  local copy that the next poll overwrote, so the button did nothing).
+ *
+ *  Only reaches back through this side's own picks in the current deploy step,
+ *  and never past a placement marked final (see resolveDeployUnitPick). Once
+ *  the last unit is down the step is over and nothing can be undone. */
+export function undoDeployUnit(G: GameState): { ok: boolean; reason?: string } {
+  const pc = G.pendingChoice;
+  if (!pc || pc.kind !== 'DeployUnitPick') return { ok: false, reason: 'no-pending' };
+  const r = G.refreshPaused;
+  if (!r?.pendingDeployPicks) return { ok: false, reason: 'no-deploy-queue' };
+  if (deployUndoDepth(G, pc.side) === 0) return { ok: false, reason: 'nothing-to-undo' };
+  const h = r.deployHistory!;
+  const f = faction(G, pc.side);
+  const offQueue = (typeId: UnitTypeId): boolean => {
+    const i = f.buildQueue[1].lastIndexOf(typeId);
+    if (i < 0) return false;
+    f.buildQueue[1].splice(i, 1);
+    return true;
+  };
+  // Validate the pick itself before touching anything, so a refusal leaves the
+  // state exactly as it was.
+  let at = h.length - 1;
+  while (at >= 0 && h[at].auto) at--;
+  const e = h[at];
+  if (e.systemId !== null) {
+    const ss = e.systemId === 'rebel-base-space' ? G.map.rebelBaseSpace : G.map.systems[e.systemId];
+    const idx = ss?.units.findIndex((u) => u.instanceId === e.unit && u.side === e.side && u.typeId === e.typeId) ?? -1;
+    if (idx < 0) return { ok: false, reason: 'unit-not-found' };
+    ss.units.splice(idx, 1);
+    // Give the 2-per-system allowance back, leaving the counters as they were
+    // before the placement (no zero entries, no empty per-side map).
+    const bySys = r.deployedThisPhase?.[e.side];
+    if (bySys && bySys[e.systemId]) {
+      if (--bySys[e.systemId] === 0) delete bySys[e.systemId];
+      if (Object.keys(bySys).length === 0) delete r.deployedThisPhase![e.side];
+    }
+    const bunkers = r.bunkersDeployedThisPhase;
+    if (e.typeId === 'shield-bunker' && e.side === 'Empire' && bunkers?.[e.systemId]) {
+      if (--bunkers[e.systemId] === 0) delete bunkers[e.systemId];
+    }
+  } else if (!offQueue(e.typeId)) {
+    return { ok: false, reason: 'unit-not-on-queue' };
+  }
+  // Units the engine returned to the queue after that pick go back in line
+  // behind it, in their original order.
+  const autos = h.splice(at + 1);
+  h.pop();
+  const back: { side: Side; typeId: UnitTypeId }[] = [{ side: e.side, typeId: e.typeId }];
+  for (const a of autos) if (offQueue(a.typeId)) back.push({ side: a.side, typeId: a.typeId });
+  r.pendingDeployPicks.unshift(...back);
+  log(G, { kind: 'deploy-undone', side: e.side, payload: { typeId: e.typeId, systemId: e.systemId, unit: e.unit } });
+  G.pendingChoice = undefined;
+  promoteNextDeployPick(G);
   return { ok: true };
 }
 

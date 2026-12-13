@@ -14,6 +14,7 @@ import { stampLogFrom } from '../engine/log';
 import { nextReportKind } from './reportQueue';
 import { DeployUndoStack, deployStepKey } from './deployUndoStack';
 import { endsDeployStep } from './deployFinalCheck';
+import { deployUndoDepth as engineDeployUndoDepth } from '../engine/phases';
 import { PLANNER_ENABLED, HUNT_OCCUPY_ENABLED } from './empirePlanner';
 import { SABOTAGE_CLEAR_BUMP, MISSION_ODDS_GATE, BUILD_YIELD_TARGETING } from './randomAI';
 import { evalCommandStepDeep } from './boardEval';
@@ -3054,10 +3055,21 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
             // one-click-and-done, so a misclick was unrecoverable). Depth is
             // scoped to the current step, so leftovers from an earlier turn
             // can never light this button up (#684).
-            const deployUndoDepth = deployUndoStackRef.current.depth(deployStepKey(G));
+            // Online the server owns the state: a local snapshot restore is
+            // overwritten by the next poll, so the button lit up and did
+            // nothing (#896). There the engine's own undo is sent as a move.
+            const deployUndoDepth = online
+              ? engineDeployUndoDepth(G, pc.side)
+              : deployUndoStackRef.current.depth(deployStepKey(G));
             const undoBtn = (
               <button className="tab-button"
                 onClick={() => {
+                  if (online) {
+                    const r = phases.undoDeployUnit(G);
+                    if (!r.ok) alert(`Cannot undo: ${r.reason}`);
+                    persist(); refresh();
+                    return;
+                  }
                   const restored = popDeployUndo();
                   if (!restored) return;
                   gameRef.current = restored;
@@ -3104,18 +3116,19 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
           })()}
           handReference={humanSide}
           onPick={(sid) => {
-            // The last unit ends the step, so ask first (#858). Offline only:
-            // online the board here is a redacted view the server resolves.
-            if (!online && endsDeployStep(G, sid)) { setFinalDeployConfirm({ systemId: sid }); return; }
-            pushDeployUndo(G);
+            // The last unit ends the step, so ask first (#858). Online too
+            // (#896): once the step ends the server has moved on and nothing
+            // can be taken back.
+            if (endsDeployStep(G, sid)) { setFinalDeployConfirm({ systemId: sid }); return; }
+            if (!online) pushDeployUndo(G);
             const r = phases.resolveDeployUnitPick(G, sid);
             if (!r.ok) { popDeployUndo(); alert(`Cannot resolve: ${r.reason}`); }
             persist(); refresh();
           }}
           cancelLabel="Leave on build queue (slot 1)"
           onCancel={() => {
-            if (!online && endsDeployStep(G, null)) { setFinalDeployConfirm({ systemId: null }); return; }
-            pushDeployUndo(G);
+            if (endsDeployStep(G, null)) { setFinalDeployConfirm({ systemId: null }); return; }
+            if (!online) pushDeployUndo(G);
             const r = phases.declineDeployUnit(G);
             if (!r.ok) { popDeployUndo(); alert(`Cannot resolve: ${r.reason}`); }
             persist(); refresh();
@@ -3130,7 +3143,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         const where = sid === null
           ? `Leave your ${unitName} on the build queue (space 1)`
           : `Deploy your ${unitName} to ${G.catalog.systems[sid]?.name ?? sid}`;
-        const canUndo = deployUndoStackRef.current.depth(deployStepKey(G)) > 0;
+        const canUndo = (online ? engineDeployUndoDepth(G, pc.side) : deployUndoStackRef.current.depth(deployStepKey(G))) > 0;
         return (
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex',
             alignItems: 'center', justifyContent: 'center', zIndex: 6000, padding: 12 }}>
@@ -3149,7 +3162,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
                 <button className="tab-button" style={{ fontWeight: 700 }}
                   onClick={() => {
                     setFinalDeployConfirm(null);
-                    pushDeployUndo(G);
+                    if (!online) pushDeployUndo(G);
                     const r = sid === null ? phases.declineDeployUnit(G) : phases.resolveDeployUnitPick(G, sid);
                     if (!r.ok) { popDeployUndo(); alert(`Cannot resolve: ${r.reason}`); }
                     persist(); refresh();

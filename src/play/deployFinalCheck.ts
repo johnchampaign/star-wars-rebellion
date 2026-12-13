@@ -23,7 +23,16 @@ export function endsDeployStep(G: GameState, systemId: string | null): boolean {
   const side = pc.side;
   const { catalog, ...rest } = G;
   const trial = { ...structuredClone(rest), catalog } as GameState;
-  const r = systemId === null ? declineDeployUnit(trial) : resolveDeployUnitPick(trial, systemId);
+  let r: { ok: boolean; reason?: string };
+  try {
+    r = systemId === null ? declineDeployUnit(trial) : resolveDeployUnitPick(trial, systemId);
+  } catch {
+    // Online, G is this seat's redacted view. Placing a unit and offering the
+    // next one run fine on it; the only part that can trip over hidden state is
+    // finishing the Refresh, which is reached only when no pick is left. So a
+    // throw here means this action ends the step.
+    return true;
+  }
   if (!r.ok) return false; // let the real call report the reason
   const next = trial.pendingChoice;
   return !(next && next.kind === 'DeployUnitPick' && next.side === side);

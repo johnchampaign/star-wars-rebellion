@@ -128,6 +128,7 @@ export type RebellionAction =
   | { kind: 'resolveBuildPicks'; choices: string[] }
   | { kind: 'resolveDeployUnitPick'; systemId: SystemId }
   | { kind: 'declineDeployUnit' }
+  | { kind: 'undoDeployUnit' }
   | { kind: 'resolveHandLimitDiscard'; missionIds: string[] }
   | { kind: 'resolveLeaderPoolEliminate'; leaderId: LeaderId }
   | { kind: 'resolveAssignSecondLeader'; leaderId: LeaderId | null }
