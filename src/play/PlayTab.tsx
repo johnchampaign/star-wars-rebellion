@@ -84,6 +84,11 @@ const DISPLAY_W = 1200;
 const DISPLAY_H = 600;
 const SCALE = DISPLAY_W / NATIVE_W;
 const MARKER_R = 16;
+// Unit icons above each system on the board; CueOverlay reads these to keep
+// its labels clear of the icons (#897).
+const CLUSTER_ICON = 18;
+const CLUSTER_MAX_W = 100;
+const CLUSTER_PER_ROW = Math.floor((CLUSTER_MAX_W + 2) / (CLUSTER_ICON + 2));
 // Distinct, muted fills per board region — used to draw a usable VECTOR galaxy
 // when the real Map.png art isn't available (no module / copyright-stripped
 // placeholder). Indexed by system.region.
@@ -9190,8 +9195,8 @@ const CUE_MARK_COLOR: Record<string, string> = {
  *  queue, so it never reads as a unit on the board), and the mission / loyalty
  *  / battle outcome at the system it hit. Static SVG — no animation, no art
  *  needed — and pointer-transparent, so the board stays fully usable. */
-function CueOverlay({ cues, systems, masks, numberFrom, boardScale }: {
-  cues: OpponentCue[]; systems: System[]; masks: MaskRect[]; numberFrom: number | null; boardScale: number;
+function CueOverlay({ G, cues, systems, masks, numberFrom, boardScale }: {
+  G: GameState; cues: OpponentCue[]; systems: System[]; masks: MaskRect[]; numberFrom: number | null; boardScale: number;
 }) {
   const pos = (id: string): { x: number; y: number } | null => {
     const s = systems.find((q) => q.id === id);
@@ -9202,9 +9207,25 @@ function CueOverlay({ cues, systems, masks, numberFrom, boardScale }: {
     }
     return null;
   };
+  // #897: the unit icons sit right above the planet, exactly where these
+  // labels used to be drawn, so the text hid what was in the system. Start the
+  // label stack above the top of that system's unit cluster instead (same
+  // geometry as the Board's UnitCluster: 18px icons, 2px gap, 100px wide,
+  // centred MARKER_R + 14 above the planet).
+  const labelBase = (id: string, y: number): number => {
+    if (id === 'rebel-base-space') {
+      const r = masks.find((m) => m.kind === 'rebel-base');
+      return r ? r.y * boardScale - 5 : y - MARKER_R - 12;
+    }
+    const types = groupByType(G.map.systems[id]?.units ?? []).length;
+    if (types === 0) return y - MARKER_R - 12;
+    const rows = Math.ceil(types / Math.min(types, CLUSTER_PER_ROW));
+    const height = rows * CLUSTER_ICON + (rows - 1) * 2;
+    return y - MARKER_R - 14 - height / 2 - 7;
+  };
   const stack = new Map<string, number>(); // labels already drawn at a system
-  const label = (key: string, x: number, y: number, text: string, fill: string, k: number) => (
-    <text key={key} x={x} y={y - MARKER_R - 12 - k * 14} textAnchor="middle"
+  const label = (key: string, x: number, base: number, text: string, fill: string, k: number) => (
+    <text key={key} x={x} y={Math.max(12, base - k * 14)} textAnchor="middle"
       style={{ fill, fontSize: 12, fontWeight: 700, stroke: '#000', strokeWidth: 3, paintOrder: 'stroke' }}>
       {text}
     </text>
@@ -9250,7 +9271,7 @@ function CueOverlay({ cues, systems, masks, numberFrom, boardScale }: {
               strokeDasharray: m.kind === 'queued' ? '5 4' : undefined }} />,
         );
       }
-      out.push(label(`l-${cue.key}-${mi}`, p.x, p.y, m.label, fill, k));
+      out.push(label(`l-${cue.key}-${mi}`, p.x, labelBase(m.systemId, p.y), m.label, fill, k));
     });
     if (numberFrom !== null) {
       const at = cue.targetSystemId ?? cue.marks[0]?.systemId ?? cue.arrows[0]?.to;
@@ -9608,8 +9629,8 @@ function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSys
                   // is occupied by the printed yellow system-name banner.
                   centerX={x} centerY={y - MARKER_R - 14}
                   groups={grouped}
-                  iconSize={18}
-                  maxWidth={100}
+                  iconSize={CLUSTER_ICON}
+                  maxWidth={CLUSTER_MAX_W}
                 />
               )}
               {!mapImageReady && (
@@ -9974,7 +9995,7 @@ function Board({ G, systems, masks, eliminatedSystemIds, humanSide, highlightSys
           </g>
         )}
         {cues && cues.length > 0 && (
-          <CueOverlay cues={cues} systems={systems} masks={masks} numberFrom={cueNumberFrom ?? null} boardScale={BOARD_SCALE} />
+          <CueOverlay G={G} cues={cues} systems={systems} masks={masks} numberFrom={cueNumberFrom ?? null} boardScale={BOARD_SCALE} />
         )}
       </svg>
 
