@@ -36,10 +36,9 @@
 // HARD CONSTRAINTS
 //   - Base hidden only. Once the base is revealed (or exposed and threatened)
 //     the Rebel's job is defence, and the existing gradient owns it.
-//   - Staging never pulls from the base system or the Rebel Base space, and
-//     never stages on a system next to the base: a staging move sourced from
-//     the base tells the Empire where it is. (A STRIKE may still draw on the
-//     base fleet, exactly as the existing winnable-attack gate already does.)
+//   - Neither a strike nor a staging move ever draws on the base system or the
+//     Rebel Base space, and neither targets nor stages next to the base. The
+//     first A/B let strikes use the base fleet: base captures rose 15 -> 24/60.
 //   - No Coruscant and no Death Star targets: neither is a "weak spot".
 //
 // Env-gated: SWR_REBEL_PLANNER=1 enables (default OFF until A/B'd).
@@ -117,11 +116,15 @@ export function deriveRebelStrikePlan(G: GameState, deps: PlannerDeps): RebelStr
     let defense = 0, defGround = 0;
     for (const u of imp) { const s = strength(G, u); defense += s; if (isGround(G, u)) defGround += s; }
     if (defense <= 0) continue;
+    // Never pick a fight next to the hidden base: the executor would pull the
+    // base garrison into it, and the base falls while its fleet is away.
+    if (deps.distFromBase(sid) <= 1) continue;
 
     // Force the executor would deliver now (plus Rebel units already there).
     let force = 0, forceGround = 0;
     for (const u of ss.units) if (u.side === 'Rebel') { const s = strength(G, u); force += s; if (isGround(G, u)) forceGround += s; }
     const direct = deps.planned(sid);
+    const drawsOnBase = direct.some((o) => o.fromSystemId === base || o.fromSystemId === 'rebel-base-space');
     for (const o of direct) for (const u of o.units) { const s = strength(G, u); force += s; if (isGround(G, u)) forceGround += s; }
     const groundOk = (g: number) => defGround === 0 || g >= defGround;
 
@@ -135,9 +138,9 @@ export function deriveRebelStrikePlan(G: GameState, deps: PlannerDeps): RebelStr
       - 0.3 * defense;
 
     let plan: RebelStrikePlan | null = null;
-    if (force >= STRIKE_RATIO * defense && groundOk(forceGround)) {
+    if (!drawsOnBase && force >= STRIKE_RATIO * defense && groundOk(forceGround)) {
       plan = { mode: 'STRIKE', targetSystemId: sid, defense, strikeForce: force, projectedForce: force, value };
-    } else {
+    } else if (!drawsOnBase) {
       // One staging activation: gather, next to the target, units the strike
       // cannot reach directly. Units already adjacent join the strike anyway.
       const adj = G.catalog.adjacency[sid] ?? [];
