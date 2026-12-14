@@ -5147,6 +5147,21 @@ function actionCardPlayHint(G: GameState, side: Side, cardId: string): string | 
   }
 }
 
+/** Plain-language "how does this card score?" line for a Rebel objective, so a
+ *  new player holding one knows what to do with it (#898). Timing per RR p.10 /
+ *  RoE p.8: Refresh-timed objectives are checked at the start of each Refresh
+ *  phase, Combat ones during a combat, Immediate ones resolve when drawn. */
+function objectiveHint(o: { timing?: string; reputation?: number } | undefined): string | undefined {
+  if (!o) return undefined;
+  const worth = o.reputation && o.reputation > 0
+    ? `worth ${o.reputation} reputation`
+    : 'its reputation varies';
+  const when = o.timing === 'Combat' ? 'Score it during a combat when this happens'
+    : o.timing === 'Immediate' ? 'It takes effect as soon as you draw it'
+    : 'Score it at the start of a Refresh phase if this is true then';
+  return `${when}; ${worth}. Each reputation moves the reputation marker one space toward the time marker, and the Rebels win when they meet.`;
+}
+
 function HandTip({ count, cards }: {
   count: number;
   cards: { name: string; image?: string; rulesText?: string; hint?: string }[];
@@ -7535,18 +7550,18 @@ function GenericChoiceModal({ G, choice, onSubmit }: {
     }
     return G.map.rebelBaseSpace.units.find((x) => x.instanceId === instanceId);
   };
-  const cardInfo = (id: string): { name: string; image?: string } => {
+  const cardInfo = (id: string): { name: string; image?: string; rulesText?: string } => {
     const c = G.catalog.objectives[id] ?? G.catalog.actions[id]
       ?? G.catalog.missions[id] ?? G.catalog.tactics?.[id];
-    return { name: c?.name ?? id, image: c?.image };
+    return { name: c?.name ?? id, image: c?.image, rulesText: c?.rulesText };
   };
   const display = (c: { id: string; label?: string; sublabel?: string }): React.ReactNode => {
     if (choice.domain === 'card') {
       const info = cardInfo(c.id);
       return (
         <span style={{ color: '#fff', fontSize: 13 }}>
-          <CardArtHover name={c.label ?? info.name} image={info.image}
-            color={color} style={{ color: '#cfe2f5', textDecoration: info.image ? 'underline dotted' : undefined }} />
+          <CardArtHover name={c.label ?? info.name} image={info.image} rulesText={info.rulesText}
+            color={color} style={{ color: '#cfe2f5', textDecoration: info.image || info.rulesText ? 'underline dotted' : undefined }} />
           {c.sublabel && <span style={{ color: '#888', fontSize: 11 }}> · {c.sublabel}</span>}
         </span>
       );
@@ -10410,7 +10425,7 @@ function FactionPanel({ G, side, humanSide }: { G: GameState; side: Side; humanS
             side === humanSide
               ? <HandTip count={f.objectiveHand?.length ?? 0} cards={(f.objectiveHand ?? []).map((cid) => {
                   const c = G.catalog.objectives[cid];
-                  return { name: c?.name ?? cid, image: c?.image, rulesText: c?.rulesText };
+                  return { name: c?.name ?? cid, image: c?.image, rulesText: c?.rulesText, hint: objectiveHint(c) };
                 })} />
               : `${f.objectiveHand?.length ?? 0} cards`
           } />
@@ -10598,8 +10613,8 @@ function MapPickerOverlay({
                         const c = lookup(g.cat, id);
                         return (
                           <span key={id + i} style={{ fontSize: 11 }}>
-                            <CardArtHover name={c?.name ?? id} image={c?.image}
-                              style={{ color: '#cfe2f5', textDecoration: c?.image ? 'underline dotted' : undefined }} />
+                            <CardArtHover name={c?.name ?? id} image={c?.image} rulesText={c?.rulesText}
+                              style={{ color: '#cfe2f5', textDecoration: c?.image || c?.rulesText ? 'underline dotted' : undefined }} />
                           </span>
                         );
                       })}
@@ -11726,16 +11741,21 @@ function CommandPanel({ G, side, onActivate, onReveal, onPass, onRevealBase }: {
  *  maxHeight/overflow:auto scroll boxes that would otherwise clip it. It flips
  *  to the left of the text when there isn't room on the right and clamps
  *  vertically so a tall card never runs off the top/bottom. */
-function CardArtHover({ name, image, color, style }: {
-  name: string; image?: string; color?: string; style?: React.CSSProperties;
+function CardArtHover({ name, image, rulesText, color, style }: {
+  name: string; image?: string; rulesText?: string; color?: string; style?: React.CSSProperties;
 }) {
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const spanRef = useRef<HTMLSpanElement>(null);
   const resolved = image ? getCachedArtUrlSync(image) : null;
+  // The site ships no card art (players load their own), so without it the
+  // card's typeset text is the only explanation. Show it always — under the
+  // art when there is art — or a new player hovering "Defend the People" gets
+  // nothing (#898).
+  const hasPopup = !!resolved || !!rulesText;
 
   const open = () => {
     const el = spanRef.current;
-    if (!el || !resolved) return;
+    if (!el || !hasPopup) return;
     const r = el.getBoundingClientRect();
     const PREVIEW_W = 252; // 240 img + padding/border
     const spaceRight = window.innerWidth - r.right;
@@ -11750,21 +11770,27 @@ function CardArtHover({ name, image, color, style }: {
     <>
       <span
         ref={spanRef}
-        style={{ display: 'inline-block', cursor: resolved ? 'help' : 'default',
+        style={{ display: 'inline-block', cursor: hasPopup ? 'help' : 'default',
           color: color ?? undefined, ...style }}
         onMouseEnter={open}
         onMouseLeave={() => setPos(null)}
       >
         {name}
       </span>
-      {pos && resolved && (
+      {pos && hasPopup && (
         <div style={{
           position: 'fixed', left: pos.left, top: pos.top, transform: 'translateY(-50%)',
-          zIndex: 4000, pointerEvents: 'none',
+          zIndex: 4000, pointerEvents: 'none', width: 240,
           background: 'rgba(0,0,0,0.94)', border: '1px solid #555', borderRadius: 4,
           padding: 6, boxShadow: '0 8px 32px rgba(0,0,0,0.8)',
         }}>
-          <img src={resolved} alt={name} style={{ width: 240, height: 'auto', borderRadius: 4, display: 'block' }} />
+          {resolved && <img src={resolved} alt={name} style={{ width: 240, height: 'auto', borderRadius: 4, display: 'block' }} />}
+          {rulesText && (
+            <div style={{ padding: resolved ? '6px 2px 0' : 2, fontSize: 12, lineHeight: 1.4, color: '#ddd', whiteSpace: 'normal' }}>
+              {!resolved && <div style={{ fontWeight: 700, color: '#fff', marginBottom: 3 }}>{name}</div>}
+              {rulesText}
+            </div>
+          )}
         </div>
       )}
     </>
@@ -11773,10 +11799,10 @@ function CardArtHover({ name, image, color, style }: {
 
 /** Mission name in the assignment list: keeps flex:1 so the skill/assign
  *  controls stay right-aligned, with the hover target scoped to the text. */
-function MissionNameHover({ name, image, color }: { name: string; image?: string; color?: string }) {
+function MissionNameHover({ name, image, rulesText, color }: { name: string; image?: string; rulesText?: string; color?: string }) {
   return (
     <strong style={{ flex: 1, color: color ?? '#e8e8ea' }}>
-      <CardArtHover name={name} image={image} />
+      <CardArtHover name={name} image={image} rulesText={rulesText} />
     </strong>
   );
 }
@@ -11915,7 +11941,7 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
                 const card = G.catalog.missions[a.missionId];
                 return (
                   <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                    <MissionNameHover name={card?.name ?? a.missionId} image={card?.image} color="#80dc78" />
+                    <MissionNameHover name={card?.name ?? a.missionId} image={card?.image} rulesText={card?.rulesText} color="#80dc78" />
                     <span>← {a.leaderIds.map(lid => G.catalog.leaders[lid]?.name ?? lid).join(', ')}</span>
                     <button
                       onClick={() => {
@@ -12105,8 +12131,9 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
                         <CardArtHover
                           name={card?.name ?? cid}
                           image={card?.image}
+                          rulesText={card?.rulesText}
                           style={{ color: '#cfe2f5', fontWeight: 700,
-                            textDecoration: card?.image ? 'underline dotted' : undefined }}
+                            textDecoration: card?.image || card?.rulesText ? 'underline dotted' : undefined }}
                         />
                       </span>
                     );
@@ -12622,6 +12649,9 @@ function ObjectiveDiscardPanel({ G, humanSide }: { G: GameState; humanSide?: Sid
                     </div>
                     {o?.rulesText && (
                       <div style={{ fontSize: 10, color: '#9a9a9e', marginTop: 3, lineHeight: 1.35 }}>{o.rulesText}</div>
+                    )}
+                    {o && (
+                      <div style={{ fontSize: 10, color: '#c9b46a', marginTop: 3, lineHeight: 1.35, fontStyle: 'italic' }}>{objectiveHint(o)}</div>
                     )}
                   </div>
                 );
