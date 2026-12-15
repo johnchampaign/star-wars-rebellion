@@ -354,6 +354,13 @@ const constructDeathStar: EffectHandler = (G, ctx) => {
     log(G, { kind: 'construct-death-star-noop', side: 'Empire', payload: {
       targetSystemId: sysId, reason: 'no-dsuc-in-supply',
     }});
+    // Never fail silently: the reveal warning is a dialog the browser may
+    // suppress, so the outcome is stated here too (#900).
+    pushNotice(G, `construct-death-star-noop-t${G.timeMarker}-${G.turnLog.length}`,
+      'Construct Death Star — nothing was built',
+      'You can own two Death Stars, but the game has only one Death Star Under Construction piece, and it is already '
+        + 'on the board. A second one can be started once that Death Star is finished or destroyed.',
+      'Empire');
     return true;
   }
   // Place DSUC in the system, Death Star on space 3 of build queue.
@@ -1660,8 +1667,19 @@ const stolenIntel: EffectHandler = (G, _ctx) => {
     const m = G.catalog.missions[mid];
     return m && !m.isStarting;
   });
+  // "Look at the Rebel player's hand of mission cards" is part of the effect
+  // whatever can be discarded. With one legal discard the engine took it without
+  // a word, so it looked like the game had picked for the player (#901).
+  const nameOf = (id: string) => G.catalog.missions[id]?.name ?? id;
+  const names = hand.map(nameOf);
+  const handText = names.length > 0 ? `The Rebel mission hand: ${names.join(', ')}.` : 'The Rebel mission hand is empty.';
+  log(G, { kind: 'stolen-intel-look', side: 'Empire', payload: { missions: [...hand], names } });
+  const tell = (outcome: string) => pushNotice(
+    G, `stolen-intel-t${G.timeMarker}-${G.turnLog.length}`, 'Stolen Intel — Rebel missions revealed',
+    `${handText} ${outcome}`, 'Empire');
   if (targets.length === 0) {
     log(G, { kind: 'stolen-intel-no-target', side: 'Empire', payload: {} });
+    tell('Starting missions cannot be discarded, so there was nothing to discard.');
     return true;
   }
   if (targets.length === 1) {
@@ -1669,6 +1687,7 @@ const stolenIntel: EffectHandler = (G, _ctx) => {
     if (i >= 0) hand.splice(i, 1);
     G.rebel.missionDiscard.push(targets[0]);
     log(G, { kind: 'stolen-intel-discard', side: 'Empire', payload: { missionId: targets[0] } });
+    tell(`${nameOf(targets[0])} was discarded: it was the only card you could choose, because starting missions cannot be discarded.`);
     return true;
   }
   // 2+ candidates — the Empire looks at the Rebel hand and picks one to discard.
@@ -1677,7 +1696,7 @@ const stolenIntel: EffectHandler = (G, _ctx) => {
     side: 'Empire',
     domain: 'card',
     prompt: 'Stolen Intel — discard a Rebel mission',
-    detail: "Look at the Rebel's hand and choose one non-starter mission to discard.",
+    detail: `${handText} Choose one to discard (starting missions cannot be discarded).`,
     candidates: targets.map((id) => ({ id, label: G.catalog.missions[id]?.name ?? id })),
     min: 1,
     max: 1,

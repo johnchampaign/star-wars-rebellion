@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useCallback, useMemo, createContext, useCo
 import { loadAllForEngine, loadBoardMask, MAP_IMAGE_URL, MARKER_IMAGE_BASE, UNIT_IMAGE_BASE, LEADER_IMAGE_BASE, CARD_IMAGE_BASE, IMG_BUST, diceImageUrl, vmodAssetUrl, mapImageUrl } from '../data/loadAssets';
 import { UNIT_IMAGE, groupByType, groupTypeIds, getUnitStyle, setUnitStyle, nextStyle, unitImageUrl, type UnitImageStyle } from './unitImages';
 import { capturePageScreenshot, screenshotAutoCaptureSafe } from './screenshot';
-import { missionTargets, missionLeaderTargets, missionRevealIsPointless, missionPointlessReason } from '../engine/missionTargets';
+import { missionTargets, missionLeaderTargets, missionRevealIsPointless, missionPointlessReason, deathStarProjectAvailable } from '../engine/missionTargets';
 import { stepOnce as aiStepOnce, setCommandPolicyOverride } from './randomAI';
 import { buildV2GameLog, buildOnlineGameLog, buildId } from './logFormat';
 import { buildReadableLog, type LogVisibility, type ExportChatMessage } from './logExport';
@@ -55,7 +55,7 @@ const useUnitStyle = () => useContext(UnitStyleContext);
 import { createGame, resolveExpansion } from '../engine/setup';
 import * as _phases from '../engine/phases';
 import { hopelessFor } from './aiResign';
-import { RING_LABELS, leaderRingLabels, leaderRingTooltip, leaderMinorSkills } from './leaderInfo';
+import { RING_LABELS, leaderRingLabels, leaderRingTooltip, leaderMinorSkills, leaderMinorText } from './leaderInfo';
 import { RANKER_ENABLED, RANKER_FINAL } from './candidateRanker';
 import type { MoveOrder } from '../engine/phases';
 import { PROJECT_ONLY_UNIT_IDS } from '../engine/units';
@@ -6230,7 +6230,8 @@ function RecruitCardPickModal({ G, side, drawnIds, canDrawMore, color, onConfirm
                 </div>
                 {ld && (
                   <div style={{ fontSize: 9, color: '#9aa3ad', lineHeight: 1.3 }}>
-                    {skills || 'no skills'}
+                    {skills || (leaderMinorText(G, l.lid) ? 'no major skills' : 'no skills')}
+                    {leaderMinorText(G, l.lid) && <><br />{leaderMinorText(G, l.lid)}</>}
                     <br />tactic s{ld.tacticValues.space}/g{ld.tacticValues.ground}
                   </div>
                 )}
@@ -6515,7 +6516,19 @@ function SimpleLeaderPickModal({ G, color, title, candidates, onPick }: {
                     width={48} height={48}
                     style={{ borderRadius: '50%', border: `2px solid ${color}`, objectFit: 'cover' }} />
                 )}
-                <span style={{ fontSize: 13 }}>{l?.name ?? lid}</span>
+                <span style={{ fontSize: 13, textAlign: 'left' }}>
+                  {l?.name ?? lid}
+                  {l && (
+                    // Choosing between two leaders on a recruit card needs their
+                    // stats, minor skills included (#899).
+                    <span style={{ display: 'block', fontSize: 10, color: '#9aa3ad', lineHeight: 1.3 }}>
+                      {Object.entries(l.skills).filter(([, v]) => (v as number) > 0)
+                        .map(([k, v]) => `${k}:${v}`).join(' ') || 'no major skills'}
+                      {leaderMinorText(G, lid) && <><br />{leaderMinorText(G, lid)}</>}
+                      <br />tactic s{l.tacticValues.space}/g{l.tacticValues.ground}
+                    </span>
+                  )}
+                </span>
               </button>
             );
           })}
@@ -11925,6 +11938,13 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
                       {card.rulesText}
                     </div>
                   )}
+                  {mid === 'construct-death-star' && !deathStarProjectAvailable(G) && (
+                    // Say it BEFORE a leader is spent on it, not at reveal (#900).
+                    <div style={{ color: '#ffb84d', fontSize: 11, marginTop: 4, lineHeight: 1.3 }}>
+                      ⚠ Your one Death Star Under Construction is already on the board. This project
+                      does nothing until that one is finished or destroyed.
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -12915,6 +12935,8 @@ const ONSCREEN_REDACTED_KINDS = new Set<string>([
 const OWNER_ONLY_KINDS = new Set<string>([
   // Interrogation: the Rebel's objective hand, revealed to the Empire.
   'interrogation-reveal',
+  // Stolen Intel: the Rebel's mission hand, which the card lets the Empire see.
+  'stolen-intel-look',
   // Stolen Plans (and the tactic-deck reorders that share its log kind): the
   // new order of the top cards is known only to the side that looked (#832).
   'stolen-plans-reorder',
@@ -13048,7 +13070,7 @@ function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side;
                   {G.catalog.missions[(entry.payload as { missionId?: string }).missionId ?? '']?.name
                     ?? (entry.payload as { missionId?: string }).missionId ?? '?'}
                 </span>
-              ) : entry.kind === 'interrogation-reveal' && entry.payload ? (
+              ) : (entry.kind === 'interrogation-reveal' || entry.kind === 'stolen-intel-look') && entry.payload ? (
                 // Card names, not ids — this is intel the player reads (#620).
                 <span style={{ color: '#ffd54a', marginLeft: 4 }}>
                   {((entry.payload as { names?: string[] }).names ?? []).join(', ') || '(empty hand)'}
@@ -15586,6 +15608,7 @@ function DrawThemOutPickModal({
                 <div style={{ fontWeight: 700, color: '#fff' }}>{l.name}</div>
                 <div style={{ fontSize: 11, color: '#aaa' }}>
                   Tactics S{t.space} G{t.ground} · {skillStr}
+                  {leaderMinorText(G, lid) && <> · {leaderMinorText(G, lid)}</>}
                 </div>
               </button>
             );
@@ -15679,6 +15702,7 @@ function MissionRecruitLeaderPickModal({
                 <div style={{ fontWeight: 700, color: '#fff' }}>{l.name}</div>
                 <div style={{ fontSize: 11, color: '#aaa' }}>
                   Tactics S{t.space} G{t.ground} · {skillStr}
+                  {leaderMinorText(G, lid) && <> · {leaderMinorText(G, lid)}</>}
                 </div>
               </button>
             );

@@ -40,6 +40,15 @@ console.log('#827 minor skills');
 check('Jyn Erso shows her printed minors', same(minors(G, 'jyn-erso'), { D: 1, I: 2, O: 1 }), JSON.stringify(minors(G, 'jyn-erso')));
 check('a leader with no minors shows none', info.leaderMinorSkills(G, 'mon-mothma').length === 0);
 
+// #899 — the recruit cards listed Krennic's major skills only.
+check('#899 Krennic\'s recruit line lists his minors', info.leaderMinorText(G, 'krennic') === 'minor Intel:2 Spec-Ops:1', info.leaderMinorText(G, 'krennic'));
+check('#899 no minors, no text', info.leaderMinorText(G, 'mon-mothma') === '');
+const playTab = readFileSync(join(ROOT, 'src/play/PlayTab.tsx'), 'utf-8');
+for (const name of ['RecruitCardPickModal', 'SimpleLeaderPickModal', 'DrawThemOutPickModal', 'MissionRecruitLeaderPickModal']) {
+  const body = playTab.split(`function ${name}(`)[1]?.split(/\nfunction |\r\nfunction /)[0] ?? '';
+  check(`#899 ${name} shows minor skills`, body.includes('leaderMinorText('));
+}
+
 G.leaderAttachments = { 'mon-mothma': ['k2so'] };
 check('K-2SO ring adds its minor Intel + Spec-Ops', same(minors(G, 'mon-mothma'), { I: 1, O: 1 }), JSON.stringify(minors(G, 'mon-mothma')));
 

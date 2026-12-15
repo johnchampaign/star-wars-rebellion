@@ -292,6 +292,7 @@ formats to `{ meta, humanSide, winner, events, snapshots, final }`.
 | `starting-card-draw` | — | `{"cardId":"brilliant-administrator","via":"early-promotion"}` | src/engine/phases.ts |
 | `state` | Full board snapshot (codec string, turnLog-stripped). `at` says why: setup-complete / turn-start / base-reveal / base-assault. | `{"codec":"(full board snapshot, JSON codec string)","at":"setup-complete"}` | src/engine/combat.ts, src/engine/mechanics.ts, src/engine/phases.ts |
 | `stolen-intel-discard` | — | `{"missionId":"misdirection"}` | src/engine/phases.ts |
+| `stolen-intel-look` | The Rebel mission hand Stolen Intel let the Empire see (Empire-only). | `{"missions":["misdirection","sabotage"],"names":["Misdirection","Sabotage"]}` | src/engine/handlers/index.ts |
 | `stolen-plans-reorder` | — | `{"order":["death-star-plans-2","heart-of-the-empire-2","a-time-for-peace-2","liberation-2"],"deck":"objective"` | src/engine/phases.ts |
 | `subjugated` | System subjugated (Empire). | `{"systemId":"kashyyyk"}` | src/engine/mechanics.ts |
 | `subjugation-cleared` | — | `{"systemId":"naboo","reason":"imperial-loyalty"}` | src/engine/mechanics.ts |

@@ -15,6 +15,7 @@
 // revealMission (to reject known-illegal targets).
 
 import type { GameState, LeaderId, Side, SystemId } from './types';
+import { unitsAvailableInSupply } from './mechanics';
 
 export type TargetResult = {
   systemIds: SystemId[];
@@ -430,6 +431,13 @@ export function misdirectionHasProtectee(G: GameState): boolean {
     && !!G.catalog.missions[m.missionId]?.isAttempt);
 }
 
+/** Is there a Death Star Under Construction model left for the Construct Death
+ *  Star project to place? The box holds exactly one (#669), and the Rise of the
+ *  Empire setup starts with it on the board. */
+export function deathStarProjectAvailable(G: GameState): boolean {
+  return unitsAvailableInSupply(G, 'death-star-under-construction') > 0;
+}
+
 // ============================================================================
 // Pointless-effect evaluation
 // ============================================================================
@@ -471,6 +479,11 @@ export function missionRevealIsPointless(
       const elim = new Set(G.rebel.cinematicTacticEliminated ?? []);
       return !(G.rebel.cinematicTacticDiscard ?? []).some((id) => !elim.has(id));
     }
+    case 'construct-death-star':
+      // The whole project fails while the only DSUC model is on the board, and
+      // it used to do so without a word: the leader and the card were gone
+      // before the player knew (#900).
+      return !deathStarProjectAvailable(G);
     case 'draw-them-out':
       // Empire places a Rebel leader from the pool here — nothing to place when
       // the Rebel pool is empty.
@@ -730,6 +743,7 @@ export function missionPointlessReason(
   switch (missionId) {
     case 'imperial-propaganda': return `no system in ${sName}'s region has Rebel loyalty to remove`;
     case 'prepare-for-battle': return 'you have no discarded advanced tactic cards to return yet';
+    case 'construct-death-star': return 'the game has only one Death Star Under Construction piece, and it is already on the board until that Death Star is finished or destroyed';
     case 'draw-them-out': return 'the Rebel leader pool is empty, so there is no leader to place';
     case 'misdirection': return (G.empire.leaderPool?.length ?? 0) === 0
       ? 'the Imperial leader pool is empty, so there is no one for it to stop'

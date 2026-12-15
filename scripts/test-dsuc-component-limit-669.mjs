@@ -24,6 +24,7 @@ register();
 const { createGame } = await import('../src/engine/setup.ts');
 const M = await import('../src/engine/mechanics.ts');
 await import('../src/engine/handlers/index.ts'); // populate the registry
+const { missionRevealIsPointless, missionPointlessReason } = await import('../src/engine/missionTargets.ts');
 const registry = await import('../src/engine/handlers/registry.ts');
 
 const loadJson = (p) => JSON.parse(readFileSync(join(ROOT, 'assets', p), 'utf-8'));
@@ -64,9 +65,15 @@ console.log('\n[ #669 the project cannot make a SECOND DSUC ]');
   check('a DSUC is already on the board', countDsuc(G) === 1, `count=${countDsuc(G)}`);
   check('supply is exhausted', M.unitsAvailableInSupply(G, DSUC) === 0);
 
+  // #900: warned before the reveal, and told afterwards.
+  check('#900 the reveal is flagged as wasted', missionRevealIsPointless(G, 'Empire', 'construct-death-star', 'dathomir'));
+  check('#900 with the reason', /only one Death Star Under Construction/.test(missionPointlessReason(G, 'Empire', 'construct-death-star', 'dathomir')));
+
   const dsBefore = queuedDeathStars(G);
   runProject(G, 'mustafar');
 
+  check('#900 the Empire is told nothing was built', (G.pendingNotices ?? []).some(
+    (n) => n.id.startsWith('construct-death-star-noop') && n.side === 'Empire'));
   check('still only ONE DSUC on the board', countDsuc(G) === 1, `count=${countDsuc(G)}`);
   check('the whole project failed — no Death Star queued either',
     queuedDeathStars(G) === dsBefore, `queued ${queuedDeathStars(G)} vs ${dsBefore}`);
@@ -83,6 +90,7 @@ console.log('\n[ it still works when the model is free again ]');
   }
   check('no DSUC on the board', countDsuc(G) === 0, `count=${countDsuc(G)}`);
   check('supply has the model back', M.unitsAvailableInSupply(G, DSUC) === 1);
+  check('#900 no warning when it would work', !missionRevealIsPointless(G, 'Empire', 'construct-death-star', 'mustafar'));
 
   const dsBefore = queuedDeathStars(G);
   runProject(G, 'mustafar');

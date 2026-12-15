@@ -38,3 +38,10 @@ export function leaderMinorSkills(G: GameState, leaderId: string): { key: string
     .map(([key, name, skill]) => ({ key, name, value: totalSkill(G, [leaderId], skill).minor }))
     .filter((m) => m.value > 0);
 }
+/** The same minor icons as one line of text ("minor Intel:2 Spec-Ops:1"), or ''
+ *  when the leader has none — for the recruit and leader-pick cards, which
+ *  listed major skills only (#899). */
+export function leaderMinorText(G: GameState, leaderId: string): string {
+  const minors = leaderMinorSkills(G, leaderId);
+  return minors.length ? `minor ${minors.map((m) => `${m.name}:${m.value}`).join(' ')}` : '';
+}

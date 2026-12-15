@@ -33,6 +33,7 @@ console.log('[ #526 — Empire CHOOSES which Rebel mission Stolen Intel discards
   G.rebel.missionDiscard = [];
   G.pendingChoice = undefined;
   registry.invokeByKey(G, 'stolen-intel', {});
+  check('#901 the prompt lists the hand', G.pendingChoice?.detail?.includes(G.catalog.missions[m3].name), G.pendingChoice?.detail);
   check('a stolen-intel-discard choice is raised', G.pendingChoice?.kind === 'Choice' && G.pendingChoice.tag === 'stolen-intel-discard', `pc=${G.pendingChoice?.kind}/${G.pendingChoice?.tag}`);
   check('the choice is owned by the Empire', pendingChoiceOwner(G, 'Empire') === true && pendingChoiceOwner(G, 'Rebel') === false);
   check('all three non-starter missions are candidates', (G.pendingChoice?.candidates ?? []).map((c) => c.id).sort().join(',') === [m1, m2, m3].sort().join(','));
@@ -52,6 +53,12 @@ console.log('[ exactly one non-starter → auto-discard, no choice ]');
   G.pendingChoice = undefined;
   registry.invokeByKey(G, 'stolen-intel', {});
   check('no choice raised', G.pendingChoice?.kind !== 'Choice');
+  // #901: the Empire still gets to LOOK, and is told why there was no choice.
+  const n = (G.pendingNotices ?? []).find((x) => x.id.startsWith('stolen-intel-'));
+  const nm = (id) => G.catalog.missions[id].name;
+  check('#901 the Empire is shown the whole hand', n?.side === 'Empire' && n.details.includes(nm(only)) && n.details.includes(nm(starter)), JSON.stringify(n));
+  check('#901 and told it was the only legal discard', /only card you could choose/.test(n?.details ?? ''));
+  check('#901 the look is kept in the Empire log', G.turnLog.some((e) => e.kind === 'stolen-intel-look' && e.side === 'Empire' && e.payload.names.length === 2));
   check('the single non-starter was discarded', G.rebel.missionDiscard.includes(only));
   check('the starter mission was NOT discarded', starter ? G.rebel.missionHand.includes(starter) : true);
 }
@@ -64,6 +71,7 @@ console.log('[ no non-starters → no-op ]');
   G.rebel.missionDiscard = [];
   G.pendingChoice = undefined;
   registry.invokeByKey(G, 'stolen-intel', {});
+  check('#901 the Empire is told nothing could be discarded', (G.pendingNotices ?? []).some((x) => x.side === 'Empire' && /nothing to discard/.test(x.details)));
   check('nothing discarded, no choice', (G.rebel.missionDiscard ?? []).length === 0 && G.pendingChoice?.kind !== 'Choice');
 }
 
