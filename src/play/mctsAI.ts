@@ -38,6 +38,7 @@ import { log as logEvent } from '../engine/log';
 import { bestCommandAction, tryCommandAction, stepOnce } from './randomAI';
 import { rankCandidates, rankerPriors, RANKER_PRIOR_W, RANKER_TOPK, getRankerFinal } from './candidateRanker';
 import { evaluate, leafEvaluate } from './boardEval';
+import { narrowLandable, NARROW_MAX } from './empirePlanner';
 
 // ---------------------------------------------------------------------------
 // Enablement flag. SHIPPED DEFAULT-ON in the browser (John's call after the
@@ -268,6 +269,15 @@ export const POSTREVEAL_HEURISTIC: boolean = (() => {
   return true;
 })();
 let postRevealHeuristic: boolean = POSTREVEAL_HEURISTIC;
+/** SWR_NARROW_MASS — leaf weight per landable Empire ground unit beside a
+ *  narrowed hidden-base candidate (see leafValue). 0 = off. */
+const NARROW_MASS_W: number = (() => {
+  try {
+    const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_NARROW_MASS;
+    if (v !== undefined) { const n = parseFloat(v); if (Number.isFinite(n)) return Math.max(0, n); }
+  } catch { /* browser */ }
+  return 0;
+})();
 
 /** Saturation guard (#752, 2026-09-08). Late in a game the self-play rollouts
  *  can all end the same way — in the #752 log every Rebel arm from turn 7 on
@@ -481,6 +491,19 @@ function leafValue(c: GameState, side: Side, refWeight = 1): number {
     const w = beliefWeights(c, cand);
     let sum = 0; for (const sid of cand) sum += w.get(sid) ?? 1;
     v += (side === 'Empire' ? -1 : 1) * 2 * (sum / Math.max(1e-6, refWeight));
+    // Narrowed-hunt massing (SWR_NARROW_MASS, #539): with the base down to the
+    // narrow plan's few candidates, Empire ground that one activation could
+    // land on a candidate counts, belief-weighted, up to what the landing
+    // needs. Without it the 2-round leaf saw no value in massing — the plan
+    // changed the search's choices but not the ground beside the base.
+    if (NARROW_MASS_W > 0 && cand.length > 0 && cand.length <= NARROW_MAX) {
+      let mass = 0;
+      for (const sid of cand) {
+        const { landable, need } = narrowLandable(c, sid);
+        mass += ((w.get(sid) ?? 1) / Math.max(1e-6, sum)) * Math.min(landable, need);
+      }
+      v += (side === 'Empire' ? 1 : -1) * NARROW_MASS_W * mass;
+    }
   }
   // Scale-free squash to (0,1): robust to evaluate()'s unbounded range.
   return 0.5 + 0.5 * (v / (Math.abs(v) + 60));

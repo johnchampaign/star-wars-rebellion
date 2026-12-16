@@ -418,6 +418,27 @@ export function deriveNarrowPlan(G: GameState, liveCandidates: SystemId[]): Stri
   return planToward(G, best, rebelGroundAt(best) + 2, true);
 }
 
+/** SWR_NARROW_MASS (#539 follow-up): the leaf-eval input. For a narrowed,
+ *  still-hidden candidate, the Empire ground ONE activation could land there —
+ *  per neighbouring system, its free mobile ground up to the capacity of the
+ *  Empire carriers alongside — and what a landing needs (the public Rebel
+ *  ground it would face, Rebel Base space included, + 2, the narrow plan's own
+ *  bar). Public information only. The search's leaf credits landable force up
+ *  to the need, so massing next to the guess is visible within its horizon. */
+export function narrowLandable(G: GameState, sid: SystemId): { landable: number; need: number } {
+  let need = 2;
+  for (const u of [...(G.map.rebelBaseSpace?.units ?? []), ...(G.map.systems[sid]?.units ?? [])]) {
+    if (u.side === 'Rebel' && G.catalog.unitTypes[u.typeId]?.theater === 'ground') need++;
+  }
+  let landable = 0;
+  for (const a of (G.catalog.adjacency[sid] ?? [])) {
+    if (G.map.systems[a as SystemId]?.destroyed) continue;
+    landable += Math.min(freeGroundAt(G, a as SystemId), carrierCapacityAt(G, a as SystemId));
+  }
+  return { landable, need };
+}
+export const NARROW_MAX: number = NARROW_CONVERGE_MAX;
+
 function planToward(G: GameState, target: SystemId, neededGround: number, hidden: boolean): StrikeFleetPlan {
 
   // Ground already at the base, plus what a co-located carrier on a base-adjacent
