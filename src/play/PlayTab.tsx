@@ -4213,7 +4213,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         && (!G.combatReports || G.combatReports.length === 0)
         && (!G.refreshReports || G.refreshReports.length === 0) && (
         <BuildPickModal
-          G={G}
+          G={G} systems={systemsRef.current} masks={masksRef.current} humanSide={humanSide}
           choice={G.pendingChoice}
           onSubmit={(choices) => {
             const r = phases.resolveBuildPicks(G, choices);
@@ -5488,8 +5488,13 @@ function HandLimitDiscardModal({ G, choice, onSubmit }: {
   );
 }
 
-function BuildPickModal({ G, choice, onSubmit }: {
+/** Below this window width the build picker can't sit beside the map. */
+const BUILD_PICK_SPLIT_MIN_W = 900;
+
+// Exported for scripts/test-build-pick-map-902.mjs.
+export function BuildPickModal({ G, systems, masks, humanSide, choice, onSubmit }: {
   G: GameState;
+  systems: System[]; masks: MaskRect[]; humanSide: Side;
   choice: {
     kind: 'BuildPick';
     side: Side;
@@ -5551,14 +5556,34 @@ function BuildPickModal({ G, choice, onSubmit }: {
   const blockConfirm = choice.picks.some((p, i) => pickFixable(i));
   const willWaste = choice.picks.some((p, i) => pickExhausted(i) && !pickFixable(i));
 
+  // What to build depends on what is already where (transport above all), so the
+  // map sits beside the choices, as in the deploy step (#902). On a narrow
+  // window there is no room for both; "Peek board" covers that case.
+  const [wide, setWide] = useState<boolean>(() => window.innerWidth >= BUILD_PICK_SPLIT_MIN_W);
+  useEffect(() => {
+    const onResize = () => setWide(window.innerWidth >= BUILD_PICK_SPLIT_MIN_W);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   return (
     <div style={{
-      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.78)',
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.78)', boxSizing: 'border-box',
       display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 5000,
+      gap: 12, padding: 12,
     }}>
+      {wide && (
+        <div style={{ overflow: 'auto', minWidth: 0, maxHeight: '94dvh',
+          border: `1px solid ${color}`, borderRadius: 6, background: '#0a0b0e' }}>
+          <Board G={G} systems={systems} masks={masks} humanSide={humanSide} />
+        </div>
+      )}
       <div style={{
-        background: '#15171c', border: `2px solid ${color}`, borderRadius: 6,
-        padding: 22, maxWidth: 640, width: '92%', maxHeight: '85dvh', overflowY: 'auto',
+        background: '#15171c', border: `2px solid ${color}`, borderRadius: 6, boxSizing: 'border-box',
+        overflowY: 'auto',
+        ...(wide
+          ? { padding: 14, width: 380, flex: '0 0 auto', maxHeight: '94dvh' }
+          : { padding: 22, width: '92%', maxWidth: 640, maxHeight: '85dvh' }),
       }}>
         <div style={{ fontSize: 16, color, fontWeight: 700, marginBottom: 4 }}>
           {choice.side} — Build phase choices
@@ -5567,6 +5592,7 @@ function BuildPickModal({ G, choice, onSubmit }: {
           Each resource icon below allows more than one unit type. Pick which
           to add to your build queue. Units go to the slot number printed
           beside the resource icon.
+          {!wide && ' To check the map first, use "Peek board" at the top left: your picks are kept.'}
         </div>
 
         {choice.autoApplied.length > 0 && (
@@ -5609,7 +5635,7 @@ function BuildPickModal({ G, choice, onSubmit }: {
               return (
                 <label
                   key={tid}
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0',
+                  style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 8px', padding: '3px 0',
                     cursor: exhausted ? 'not-allowed' : 'pointer', opacity: exhausted ? 0.45 : 1 }}
                 >
                   <input
