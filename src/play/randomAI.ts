@@ -33,7 +33,7 @@ import { COST_OBJECTIVES, objectiveProgress, objectiveConditionMet, objectiveRep
 // Empire strike-fleet plan layer (#539) — a stateful delivery executor recomputed
 // pure from public state each turn. Env-gated (SWR_EMPIRE_PLANNER=1); off by
 // default → byte-identical to the pre-planner scorer.
-import { derivePlan, planSystemBonus, deployProximityScore, PLANNER_ENABLED, HUNT_OCCUPY_ENABLED, empireSearchedSet, type StrikeFleetPlan } from './empirePlanner';
+import { derivePlan, deriveNarrowPlan, planSystemBonus, deployProximityScore, PLANNER_ENABLED, HUNT_OCCUPY_ENABLED, empireSearchedSet, type StrikeFleetPlan } from './empirePlanner';
 import { log as logEvent } from '../engine/log';
 import { rankerCoversSide, rankCandidates, RANKER_ROLLOUT } from './candidateRanker';
 
@@ -427,6 +427,13 @@ export function rebelGarrisonIfBase(G: GameState, sid: SystemId): number {
     if (u.side === 'Rebel' && G.catalog.unitTypes[u.typeId]?.theater === 'ground') n += unitStrength(G, u);
   }
   return n;
+}
+
+/** The Empire's strike-fleet plan: toward the revealed base, or (under
+ *  SWR_NARROW_CONVERGE) toward its narrowed guess at a hidden one. */
+export function empireStrikePlan(G: GameState): StrikeFleetPlan | null {
+  if (!PLANNER_ENABLED) return null;
+  return derivePlan(G) ?? deriveNarrowPlan(G, empireLiveBaseCandidates(G));
 }
 
 const RM_GATE_ONE_HOP: boolean = (() => {
@@ -4308,7 +4315,7 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
   // maneuver (co-locate carrier↔ground, march inward, dash). Pure + recomputed
   // each turn; env-gated for A/B. null when disabled or no plan this turn.
   const empirePlan: StrikeFleetPlan | null =
-    side === 'Empire' && PLANNER_ENABLED ? derivePlan(G) : null;
+    side === 'Empire' ? empireStrikePlan(G) : null;
   // Rebel force IN OR ADJACENT TO Coruscant, and what the Empire has standing
   // on the capital to meet it. Both are public board state, so reacting to them
   // is not the AI peeking at the Rebel's objective hand.
@@ -5765,8 +5772,9 @@ function stepOnceInner(G: GameState, side: Side): boolean {
     // Strike-fleet plan (#539): once the base is revealed, pull the strongest
     // ground (ATAT) and capital ships (SD/SSD) toward base-adjacent systems
     // with transport, per the Empire's massing doctrine. Env-gated; 0 when off.
+    const narrowAim = side === 'Empire' && !G.rebelBaseRevealed ? empireStrikePlan(G)?.targetSystemId ?? null : null;
     const bestDeploy = argmaxTie(G, c.candidates, (sysId) => sysId, (sysId) => scoreSystem(sysId)
-      + (side === 'Empire' ? deployProximityScore(G, sysId, c.typeId) + coruscantGuardDeployTerm(G, sysId, c.typeId) : 0));
+      + (side === 'Empire' ? deployProximityScore(G, sysId, c.typeId, narrowAim) + coruscantGuardDeployTerm(G, sysId, c.typeId) : 0));
     return phases.resolveDeployUnitPick(G, bestDeploy?.item ?? c.candidates[0]).ok;
   }
   // Plant False Lead: AI Rebel buries all taken probe cards on the bottom of
@@ -6891,7 +6899,7 @@ function stepOnceInner(G: GameState, side: Side): boolean {
       const commandActions = RANKER_ROLLOUT ? rankCandidates(G, side, bestCommandAction(G, side)) : bestCommandAction(G, side);
       // Planner state AT decision time, for the trace (recomputing after the
       // action would describe the post-move board, not what the scorer saw).
-      const planAtDecision = side === 'Empire' && PLANNER_ENABLED ? derivePlan(G) : null;
+      const planAtDecision = side === 'Empire' ? empireStrikePlan(G) : null;
       let rejected = 0;
       for (const action of commandActions) {
         if (action.kind === 'pass') {

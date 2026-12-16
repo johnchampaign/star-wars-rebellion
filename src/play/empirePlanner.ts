@@ -72,6 +72,10 @@ export interface StrikeFleetPlan {
    *  plan so the per-system bonus never re-runs a BFS. Runtime-only (the plan
    *  is derived, never serialized). */
   distFromBase: Map<string, number>;
+  /** SWR_NARROW_CONVERGE: the target is the Empire's narrowed guess at a still
+   *  HIDDEN base, not the revealed base. Landing there reveals it (or rules it
+   *  out), so only a decisive wave earns the target bonus. */
+  hidden?: boolean;
 }
 
 // ---- enable gate ----
@@ -135,6 +139,52 @@ export const HUNT_OCCUPY_ENABLED: boolean = (() => {
     if (typeof g.location !== 'undefined') return true; // browser: default ON
   } catch { /* node without env flag, or storage blocked */ }
   return false; // node without SWR_HUNT_OCCUPY: benches opt in explicitly
+})();
+
+/** SWR_NARROW_CONVERGE (#539): run the strike-fleet plan BEFORE the reveal once
+ *  the Empire's public candidate list is down to SWR_NARROW_CONVERGE_MAX
+ *  (default 2) worlds, aimed at the likeliest one.
+ *
+ *  Measured 2026-12-15 against the same opponent (the AI Rebel): human Empires
+ *  (116 RoE archive games since October) and the AI Empire (60 RoE self-play
+ *  games, browser flags) narrow the base at the SAME pace — 3.4 vs 2.5
+ *  candidates left at round 7, the true base always among them — and field the
+ *  same army (~34 mobile ground by round 8). Then they part ways. With the base
+ *  narrowed to two worlds or fewer and still hidden, humans spend 38% of their
+ *  activations on a candidate and hold 0.90x the Rebel garrison's ground within
+ *  one jump (1.71x within two, 12 transport slots adjacent); the AI spends 12%,
+ *  holds 0.24x (0.84x within two, 4 slots) and sits there 2-5 rounds (humans
+ *  usually 1) while the Rebel scores. The AI found the base in 65% of games,
+ *  humans 99%.
+ *
+ *  The July pre-reveal march (deriveHuntTarget, post-mortem below) engaged at
+ *  ten candidates and starved the hunt of the activations it spends clearing
+ *  them; its replays said the clock left too few rounds once candidates
+ *  narrowed. The hunt narrows two rounds sooner now, and at two candidates
+ *  there is no hunt left to starve.
+ *
+ *  DEFAULT ON since 2026-12-16 (A/B in docs/ab-levers.md). On the 98 narrowed
+ *  boards (49 self-play boards x 2 seeds, 4 rounds forward) the Empire captured
+ *  27 vs 23 and the Rebel won 58 vs 67 in the window (paired Rebel wins 8 only
+ *  with the lever, 17 only without). Full self-play, 60 paired games, browser
+ *  flags: base captured 22/60 vs 15/60, paired Empire wins 13 only with the
+ *  lever vs 6 only without, game length unchanged (9.2 rounds).
+ *  Tried and REJECTED alongside it: handing the narrowed-hunt Command decisions
+ *  from the search to the heuristic (as after a reveal) — captures fell to
+ *  12/98 and the base escaped twice as often (16 vs 8).
+ *  It acts only through the planner, so node benches still need
+ *  SWR_EMPIRE_PLANNER=1; SWR_NARROW_CONVERGE=0 opts out. */
+export const NARROW_CONVERGE_ENABLED: boolean = (() => {
+  try {
+    const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_NARROW_CONVERGE;
+    if (v === '1') return true;
+    if (v === '0') return false;
+  } catch { /* browser: no process */ }
+  return true;
+})();
+const NARROW_CONVERGE_MAX: number = (() => {
+  try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_NARROW_CONVERGE_MAX; if (v && Number.isFinite(Number(v))) return Number(v); } catch { /* browser */ }
+  return 2;
 })();
 
 // ---------------------------------------------------------------------------
@@ -331,7 +381,44 @@ export function derivePlan(G: GameState): StrikeFleetPlan | null {
     const t = G.catalog.unitTypes[u.typeId];
     if (u.side === 'Rebel' && t?.theater === 'ground') rebelGround++;
   }
-  const neededGround = rebelGround + 2;
+  return planToward(G, target, rebelGround + 2, false);
+}
+
+/** SWR_NARROW_CONVERGE: the plan toward a narrowed, still-hidden base. Reads
+ *  only what the Empire knows — `liveCandidates` is its own candidate list, and
+ *  the defence is the public Rebel Base space plus Rebel ground on the
+ *  candidate (never G.rebelBaseSystemId). */
+export function deriveNarrowPlan(G: GameState, liveCandidates: SystemId[]): StrikeFleetPlan | null {
+  if (!NARROW_CONVERGE_ENABLED || G.rebelBaseRevealed) return null;
+  if (liveCandidates.length === 0 || liveCandidates.length > NARROW_CONVERGE_MAX) return null;
+  const rebelGroundAt = (sid: SystemId): number => {
+    let n = 0;
+    for (const u of [...(G.map.rebelBaseSpace?.units ?? []), ...(G.map.systems[sid]?.units ?? [])]) {
+      if (u.side === 'Rebel' && G.catalog.unitTypes[u.typeId]?.theater === 'ground') n++;
+    }
+    return n;
+  };
+  // Likeliest first (the scorer's own suspect signal: Rebel loyalty, visible
+  // Rebel units), then the one the Empire's free ground is closest to, then id
+  // so the choice is stable from one decision to the next.
+  let best: SystemId | null = null; let bestKey: [number, number] | null = null;
+  for (const cid of liveCandidates) {
+    const ss = G.map.systems[cid];
+    if (!ss) continue;
+    const suspicion = (ss.loyalty === 'rebel' ? 12 : 0) + (ss.units.some((u) => u.side === 'Rebel') ? 6 : 0);
+    const dist = bfs(G, cid, 3);
+    let near = 0;
+    for (const [sid, d] of dist) near += freeGroundAt(G, sid as SystemId) / (1 + d);
+    const key: [number, number] = [suspicion, near];
+    if (!bestKey || key[0] > bestKey[0] || (key[0] === bestKey[0] && (key[1] > bestKey[1] || (key[1] === bestKey[1] && best !== null && cid < best)))) {
+      best = cid; bestKey = key;
+    }
+  }
+  if (!best) return null;
+  return planToward(G, best, rebelGroundAt(best) + 2, true);
+}
+
+function planToward(G: GameState, target: SystemId, neededGround: number, hidden: boolean): StrikeFleetPlan {
 
   // Ground already at the base, plus what a co-located carrier on a base-adjacent
   // system can lift in one activation → the one-activation deliverable force.
@@ -374,7 +461,7 @@ export function derivePlan(G: GameState): StrikeFleetPlan | null {
   else if (stagedGround >= neededGround) mode = 'READY';  // force is near — co-locate + mass it inward
   else mode = 'STAGE';                                    // consolidate more force toward the base
 
-  return { mode, targetSystemId: target, neededGround, massedGround, massedShips, stagedGround, distFromBase };
+  return { mode, targetSystemId: target, neededGround, massedGround, massedShips, stagedGround, distFromBase, hidden };
 }
 
 // ---------------------------------------------------------------------------
@@ -430,6 +517,11 @@ export function planSystemBonus(G: GameState, plan: StrikeFleetPlan, sysId: Syst
   //      - else 0: never reward a near-empty activation (the leader-gift trap).
   if (sysId === targetSystemId) {
     const g = plan.massedGround, s = plan.massedShips;
+    // Hidden target: a landing reveals the base, and a weak one just tells the
+    // Rebel to run (escapes were 45% of AI reveals vs 35% for humans). Only a
+    // wave that already beats the visible garrison earns the target bonus, and
+    // a ships-only raid searches nothing.
+    if (plan.hidden) return mode === 'STRIKE' ? 8 + 2 * Math.min(g, 8) + Math.min(s, 6) + 8 : 0;
     if (g >= WAVE_FLOOR_GROUND) {
       return 8 + 2 * Math.min(g, 8) + Math.min(s, 6) + (mode === 'STRIKE' ? 8 : 0);
     }
@@ -497,12 +589,15 @@ function spareCapacityAt(G: GameState, sysId: SystemId): number {
   return capacity - needs;
 }
 
-export function deployProximityScore(G: GameState, sysId: SystemId, typeId: string): number {
+export function deployProximityScore(G: GameState, sysId: SystemId, typeId: string, narrowTarget?: SystemId | null): number {
   if (!PLANNER_ENABLED) return 0;
-  if (!G.rebelBaseRevealed || !G.rebelBaseSystemId) return 0;
+  // Revealed base, or (SWR_NARROW_CONVERGE) the narrowed guess at a hidden one
+  // — the caller passes the plan's target, never the true hidden location.
+  const aim = G.rebelBaseRevealed ? G.rebelBaseSystemId : (narrowTarget ?? null);
+  if (!aim) return 0;
   const t = G.catalog.unitTypes[typeId];
   if (!t) return 0;
-  const dBase = bfs(G, G.rebelBaseSystemId as SystemId, 3).get(sysId);
+  const dBase = bfs(G, aim as SystemId, 3).get(sysId);
   if (dBase == null || dBase < 1 || dBase > 3) return 0; // base ring out to 3 hops
   // Build-en-route (doctrine): the attack force GROWS as it marches — new units
   // deploy into the column's path, not just the final ring. d3 is one build

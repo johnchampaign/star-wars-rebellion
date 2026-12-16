@@ -15,6 +15,11 @@
 // move leads; control: flag off reproduces the tap; with no reserve to wait for
 // (the Alderaan troops gone) the landing stands (#809's lesson); a broad
 // search is untouched.
+// SWR_NARROW_CONVERGE is pinned OFF in every arm: with Ilum the sole candidate
+// this is a narrowed board, where the narrow strike plan (default ON since
+// 2026-12-16, test-narrow-converge-539) takes over and stages instead — the
+// pins here isolate search-in-force's own pricing, which still governs the
+// 3-5-candidate hunt. The combined behaviour is what won the self-play A/B.
 // Run: node scripts/test-search-in-force-539.mjs
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -52,7 +57,7 @@ function measure() {
 if (process.argv[2] === '--measure') { console.log(`RESULT ${JSON.stringify(measure())}`); process.exit(0); }
 const arm = (v) => {
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--measure'], { encoding: 'utf8',
-    env: { ...process.env, SWR_SEARCH_IN_FORCE: v, SWR_EMPIRE_PLANNER: '1', SWR_HUNT_OCCUPY: '1', SWR_MCTS_BELIEF: '1' } });
+    env: { ...process.env, SWR_SEARCH_IN_FORCE: v, SWR_NARROW_CONVERGE: '0', SWR_EMPIRE_PLANNER: '1', SWR_HUNT_OCCUPY: '1', SWR_MCTS_BELIEF: '1' } });
   const m = r.stdout.match(/RESULT (.*)/);
   if (!m) throw new Error(r.stdout + r.stderr.slice(-400));
   return JSON.parse(m[1]);
