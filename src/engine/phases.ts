@@ -3505,7 +3505,11 @@ export function resolvePlantFalseLeadPlacement(
   if (top.length) G.probeDeck.unshift(...top);     // first listed = top of deck
   if (bottom.length) G.probeDeck.push(...bottom);
   log(G, { kind: 'plant-false-lead', side: 'Rebel', payload: {
+    // The card ids, in deck order, so the Rebel can re-read where they put the
+    // Empire's probes (#903). The entry is Rebel-only: the online log scrub
+    // drops it for the Empire, and the on-screen log lists it as owner-only.
     moved: c.cards.length, top: top.length, bottom: bottom.length,
+    topIds: top, bottomIds: bottom,
   }});
   G.pendingChoice = undefined;
   resumeMissionAfterChoice(G);

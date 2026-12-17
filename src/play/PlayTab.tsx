@@ -12896,7 +12896,7 @@ function MissionRollEntry({ payload, side }: { payload: MissionRollPayload; side
 const ONSCREEN_HIDDEN_KINDS = new Set<string>([
   // Combat tactic draws (private tactic hand; mid-combat noise).
   'draw-tactic',
-  'objective-draw-only', 'objective-peek',
+  'objective-draw-only',
   // Empire's private project deck operations.
   'project-peek', 'project-draw',
   // Combat tactic draws (private tactic hand).
@@ -12969,6 +12969,13 @@ const OWNER_ONLY_KINDS = new Set<string>([
   // Covert Operation: which objective the Rebel kept and which went to the
   // bottom of the deck (#832).
   'covert-operation-pick',
+  // Infiltration: which objective stayed on top and which went to the bottom.
+  // It was hidden from everyone, so a Rebel who clicked through the pick could
+  // never find out what they had chosen (#903).
+  'objective-peek',
+  // Plant False Lead: which of the Empire's probe cards went to the top of the
+  // probe deck and which to the bottom — hidden from the Empire (#903).
+  'plant-false-lead',
 ]);
 
 const OPPONENT_SECRET_KINDS = new Set<string>([
@@ -13018,6 +13025,32 @@ function ProbeResultEntry({ G, payload }: {
         : `the Rebel base is NOT at ${name}`}
     </span>
   );
+}
+
+/** Infiltration / Covert Operation / Plant False Lead: where the Rebel put the
+ *  cards they looked at, by name (#903). Owner-only, so only the Rebel sees it. */
+function DeckPlacementEntry({ G, kind, payload }: {
+  G: GameState;
+  kind: string;
+  payload: Record<string, unknown>;
+}) {
+  const obj = (id: unknown) => (typeof id === 'string' ? (G.catalog.objectives[id]?.name ?? id) : '?');
+  const probe = (id: string) => G.catalog.probes[id]?.systemName ?? id;
+  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  let text: string;
+  if (kind === 'objective-peek') {
+    text = payload.kept == null
+      ? 'Infiltration: fewer than 2 objective cards in the deck, nothing to look at'
+      : `Infiltration: kept on top of the objective deck: ${obj(payload.kept)}; put on the bottom: ${obj(payload.bottomed)}`;
+  } else if (kind === 'covert-operation-pick') {
+    text = `Covert Operation: took into hand: ${obj(payload.kept)}; put on the bottom of the objective deck: ${obj(payload.bottomed)}`;
+  } else {
+    const top = ids(payload.topIds), bottom = ids(payload.bottomIds);
+    text = top.length || bottom.length
+      ? `Plant False Lead: Empire probe cards put on top of the probe deck (top card first): ${top.map(probe).join(', ') || 'none'}; on the bottom: ${bottom.map(probe).join(', ') || 'none'}`
+      : `Plant False Lead: ${payload.top ?? 0} probe card(s) put on top of the probe deck, ${payload.bottom ?? 0} on the bottom`;
+  }
+  return <span style={{ color: '#ffd54a', marginLeft: 4 }}>{text}</span>;
 }
 
 function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side; onDownload?: () => void }) {
@@ -13101,6 +13134,11 @@ function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side;
                 <span style={{ color: '#ffd54a', marginLeft: 4 }}>
                   {((entry.payload as { names?: string[] }).names ?? []).join(', ') || '(empty hand)'}
                 </span>
+              ) : (entry.kind === 'objective-peek' || entry.kind === 'covert-operation-pick'
+                    || entry.kind === 'plant-false-lead') && entry.payload ? (
+                // Card names, not ids: these are the Rebel's own deck
+                // placements, which they read back after the fact (#903).
+                <DeckPlacementEntry G={G} kind={entry.kind} payload={entry.payload as Record<string, unknown>} />
               ) : entry.payload ? (
                 <span style={{ color: '#888', marginLeft: 4 }}>{JSON.stringify(entry.payload)}</span>
               ) : null}
