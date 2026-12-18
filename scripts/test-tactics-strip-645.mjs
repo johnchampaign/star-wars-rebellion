@@ -109,5 +109,32 @@ console.log('\n[ 2. the derivation itself, on a hand-built log ]');
   check('a resolve-first play names who attacks first (#795)', dtf[0]?.note === 'bottom · Empire attacks first', dtf[0]?.note);
 }
 
+console.log('\n[ 3. base-game cards say what they did (#905) ]');
+{
+  // #905: the AI Empire's Critical Hit plus one direct hit killed two Rebel
+  // Troopers; the strip said only "Empire Critical Hit", so the second damage
+  // looked like a bug. These payloads are the exact shapes combat.ts logs.
+  const strip = playedTacticsFor([
+    { kind: 'combat-begin', payload: { systemId: 'toydaria' } },
+    { kind: 'combat-tactic', side: 'Empire', payload: { card: 'ground-defensive-formation', blocked: 1 } },
+    { kind: 'combat-tactic', side: 'Empire', payload: { card: 'ground-critical-hit', bonusDamage: 1 } },
+    { kind: 'combat-tactic', side: 'Rebel', payload: { card: 'ground-dig-in', blocked: 2, discarded: 'ground-critical-hit' } },
+    { kind: 'combat-tactic', side: 'Rebel', payload: { card: 'ground-concentrate-fire', rerolls: 1, before: ['blank'], after: ['hit'] } },
+    { kind: 'combat-tactic', side: 'Empire', payload: { card: 'ground-bombardment', bombardment: 3 } },
+    { kind: 'combat-tactic', side: 'Empire', payload: { card: 'space-brilliant-strategy', drew: ['a', 'b'] } },
+    { kind: 'combat-tactic', side: 'Rebel', payload: { card: 'ground-unstoppable-assault', suppressesBlock: true } },
+    { kind: 'combat-tactic', side: 'Empire', payload: { card: 'space-no-escape', suppressesRetreat: true } },
+    { kind: 'combat-tactic', side: 'Rebel', payload: { card: 'ground-escape-plan', retreatTransport: false } },
+    { kind: 'combat-end', payload: {} },
+  ], 'toydaria');
+  const notes = strip.map((s) => s.note);
+  check('Critical Hit reads "+1 damage" — the reporter\'s missing explanation',
+    strip[1]?.card === 'ground-critical-hit' && notes[1] === '+1 damage', JSON.stringify(strip[1]));
+  check('every base card carries a note', notes.every(Boolean), JSON.stringify(notes));
+  check('the notes read right', JSON.stringify(notes) === JSON.stringify([
+    'blocked 1', '+1 damage', 'blocked 2', 'rerolled 1 die', '+3 damage', 'drew 2',
+    'no blocking', 'no retreat', 'retreat without transport']), JSON.stringify(notes));
+}
+
 console.log(fail === 0 ? `\nALL PASS — ${pass} passed, 0 failed` : `\nFAILURES — ${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

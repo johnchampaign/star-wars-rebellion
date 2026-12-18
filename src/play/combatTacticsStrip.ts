@@ -18,9 +18,31 @@ export interface PlayedTactic {
   side: Side;
   card: string;
   /** Short human tag: which ability fired and what it did, or 'cancelled' /
-   *  'no effect'. Undefined for base-game plays (their detail is in the
-   *  per-attack tacticsPlayed list already shown on the board). */
+   *  'no effect'. Base-game plays get one from baseTacticNote ('+1 damage',
+   *  'blocked 2'…); undefined only when the payload says nothing useful. */
   note?: string;
+}
+
+/** What a base-game tactic DID, read off its `combat-tactic` payload. The strip
+ *  used to show base cards by name only, on the theory that the per-attack
+ *  detail was on the board too — it isn't on the live board. An AI's Critical
+ *  Hit therefore read as a bare "Empire Critical Hit" while one die dealt two
+ *  damage, and a playtester reported the second damage as a bug (#905). */
+export function baseTacticNote(payload: unknown): string | undefined {
+  const p = (payload ?? {}) as {
+    bonusDamage?: number; blocked?: number; rerolls?: number; bombardment?: number;
+    drew?: unknown[]; suppressesBlock?: boolean; suppressesRetreat?: boolean;
+    retreatTransport?: boolean;
+  };
+  if (p.bonusDamage) return `+${p.bonusDamage} damage`;
+  if (p.bombardment !== undefined) return `+${p.bombardment} damage`;
+  if (p.blocked) return `blocked ${p.blocked}`;
+  if (p.rerolls) return `rerolled ${p.rerolls} ${p.rerolls === 1 ? 'die' : 'dice'}`;
+  if (Array.isArray(p.drew)) return `drew ${p.drew.length}`;
+  if (p.suppressesBlock) return 'no blocking';
+  if (p.suppressesRetreat) return 'no retreat';
+  if (p.retreatTransport === false) return 'retreat without transport';
+  return undefined;
 }
 
 /** Every tactic played in the CURRENT combat at `systemId`, in play order. */
@@ -47,7 +69,8 @@ export function playedTacticsFor(turnLog: readonly LogEntry[], systemId: string)
       if (card) {
         out.push({ side: e.side as Side, card,
           note: e.kind === 'cinematic-tactic-cancelled' ? 'cancelled'
-            : e.kind === 'cinematic-tactic-no-ability' ? 'no effect' : undefined });
+            : e.kind === 'cinematic-tactic-no-ability' ? 'no effect'
+            : baseTacticNote(e.payload) });
       }
       continue;
     }

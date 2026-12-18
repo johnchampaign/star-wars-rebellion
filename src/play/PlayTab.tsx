@@ -7830,7 +7830,7 @@ function CombatReportModal({ G, report, onDismiss }: {
                 </div>
                 {a.tacticsPlayed.length > 0 && (
                   <div style={{ fontSize: 11, color: '#aaa', marginTop: 2, fontStyle: 'italic' }}>
-                    tactic cards: {a.tacticsPlayed.map((t) => `${t.card} (${t.detail})`).join(', ')}
+                    tactic cards: {a.tacticsPlayed.map((t) => `${G.catalog.tactics[t.card]?.name ?? t.card} (${t.detail})`).join(', ')}
                   </div>
                 )}
                 {(a.autoAssigned?.length ?? 0) > 0 && (
