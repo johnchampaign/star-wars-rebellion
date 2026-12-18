@@ -274,6 +274,32 @@ console.log('\n[ Cinematic 7e: Tractor Beam captures a leader at end of round ]'
   check('Empire captured a Rebel leader (SD present, Rebels have no ships)',
     capturedAfter === capturedBefore + 1, `${capturedAfter} vs ${capturedBefore}`);
   check('captured leader is Han Solo', (G.empire.capturedLeaders ?? []).some((cl) => cl.leaderId === 'han-solo'));
+  check('a successful capture raises no "nothing captured" notice',
+    !(G.pendingNotices ?? []).some((n) => n.id.startsWith('tractor-beam-noop')));
+}
+
+// #904: the reporter's Ryloth fight — Star Destroyer stays, the Rebel ships are
+// all destroyed, but no Rebel leader is in the system. Nothing to capture, and
+// the Empire is told why instead of the card fizzling silently.
+console.log('\n[ #904: Tractor Beam with no Rebel leader in the system says why ]');
+{
+  const G = createGame(data, baseOpts(725));
+  M.deployUnit(G, 'Empire', 'star-destroyer', 'felucia');
+  M.deployUnit(G, 'Rebel', 'x-wing', 'felucia');
+  G.rebel.leadersOnBoard = { corellia: ['princess-leia'] };
+  combat.beginCombat(G, 'Empire', 'malastare', 'felucia');
+  const c = G.pendingCombat;
+  applyCinematicAbility(G, c, 'Empire', 'space', 'cin-empire-space-tractor-beam', true);
+  G.map.systems['felucia'].units = G.map.systems['felucia'].units.filter((u) => u.typeId !== 'x-wing');
+  resolveCinematicEndOfRound(G, c);
+  check('no capture without a Rebel leader in the system', (G.empire.capturedLeaders ?? []).length === 0);
+  check('Leia (elsewhere) is untouched', (G.rebel.leadersOnBoard.corellia ?? []).includes('princess-leia'));
+  const note = (G.pendingNotices ?? []).find((n) => n.id.startsWith('tractor-beam-noop'));
+  check('the Empire gets a notice', !!note && note.side === 'Empire', JSON.stringify(G.pendingNotices));
+  check('the notice names the reason', !!note && /no Rebel leader was in Felucia/.test(note.details ?? ''), note?.details);
+  check('the log records reason no-rebel-leader',
+    G.turnLog.some((l) => l.kind === 'cinematic-tractor-beam-noop' && l.payload?.reason === 'no-rebel-leader'));
+  check('the capture entry is cleared (it cannot fire later)', !(c.cinematicEndOfRound ?? []).some((e) => e.kind === 'capture'));
 }
 
 console.log('\n[ Cinematic 7e: Tractor Beam does NOT capture when Rebels still have ships ]');
@@ -288,6 +314,8 @@ console.log('\n[ Cinematic 7e: Tractor Beam does NOT capture when Rebels still h
   applyCinematicAbility(G, c, 'Empire', 'space', 'cin-empire-space-tractor-beam', true);
   resolveCinematicEndOfRound(G, c);
   check('no capture while a Rebel ship remains', (G.empire.capturedLeaders ?? []).length === before);
+  check('…and the log says the Rebels still had ships',
+    G.turnLog.some((l) => l.kind === 'cinematic-tractor-beam-noop' && l.payload?.reason === 'rebel-ships-remain'));
 }
 
 // ---- 7e: Entrapment cancels the opponent's tactic play this round ----

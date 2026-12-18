@@ -108,6 +108,7 @@ formats to `{ meta, humanSide, winner, events, snapshots, final }`.
 | `cinematic-tactic-play` | — | `{"cardId":"cin-rebel-space-fleet-logistics","ability":"secondary","theater":"space","prevent":{"red":2,"black"` | src/engine/cinematicTactics.ts, src/engine/combat.ts |
 | `cinematic-tactic-skip` | — | `{"theater":"ground","round":3}` | src/engine/combat.ts |
 | `cinematic-tractor-beam-capture` | — | `{"leaderId":"jan-dodonna","systemId":"naboo"}` | src/engine/cinematicTactics.ts, src/engine/combat.ts |
+| `cinematic-tractor-beam-noop` | Tractor Beam's end-of-round capture found its condition unmet; the Empire also gets a notice saying why (#904). | `{"systemId":"ryloth","reason":"no-rebel-leader"}` (reason: `no-star-destroyer`, `rebel-ships-remain` or `no-rebel-leader`) | src/engine/cinematicTactics.ts |
 | `combat-action-card` | — | `{"card":"ready-for-action"}` | src/engine/combat.ts |
 | `combat-action-card-applied` | — | `{"card":"according-to-my-design","targetSide":"Rebel","theater":"space","round":1,"reducedRed":1,"reducedBlack` | src/engine/combat.ts |
 | `combat-action-card-effect` | — | `{"card":"ready-for-action","placedLeader":"admiral-piett"}` | src/engine/combat.ts |

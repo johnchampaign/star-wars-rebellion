@@ -21,7 +21,7 @@
 
 import type { GameState, Side, CombatState, Theater, LeaderId } from './types';
 import * as M from './mechanics';
-import { log } from './log';
+import { log, pushNotice } from './log';
 
 function other(s: Side): Side { return s === 'Rebel' ? 'Empire' : 'Rebel'; }
 
@@ -964,9 +964,23 @@ export function resolveCinematicEndOfRound(G: GameState, c: CombatState): boolea
     if (e.side !== 'Empire') continue;
     const haveSD = unitsOf(G, e.side, c.systemId, 'space').some((u) => u.typeId === 'star-destroyer');
     const oppShips = unitsOf(G, other(e.side), c.systemId, 'space').length;
-    if (!haveSD || oppShips > 0) continue;
     const leaders = G.rebel.leadersOnBoard[c.systemId] ?? [];
-    if (leaders.length === 0) continue;
+    if (!haveSD || oppShips > 0 || leaders.length === 0) {
+      // Never fizzle silently (#904): the capture is checked once, here, and
+      // the entry is cleared below, so say why nothing was captured.
+      const reason = !haveSD ? 'no-star-destroyer' : oppShips > 0 ? 'rebel-ships-remain' : 'no-rebel-leader';
+      const where = G.catalog.systems[c.systemId]?.name ?? c.systemId;
+      const why = reason === 'no-star-destroyer'
+        ? `you no longer had a Star Destroyer in ${where}`
+        : reason === 'rebel-ships-remain'
+          ? `the Rebels still had ships in ${where}`
+          : `no Rebel leader was in ${where}. Tractor Beam can only capture a leader who is in the system where the battle is`;
+      log(G, { kind: 'cinematic-tractor-beam-noop', side: e.side, payload: { systemId: c.systemId, reason } });
+      pushNotice(G, `tractor-beam-noop-t${G.timeMarker}-${G.turnLog.length}`,
+        'Tractor Beam — no leader captured',
+        `At the end of the round ${why}, so nothing was captured.`, 'Empire');
+      continue;
+    }
     if (leaders.length >= 2) {
       // RAW: the Empire CHOOSES which leader to capture. Pause for the pick;
       // clear the capture entries now so they don't re-fire on resume (#316).
