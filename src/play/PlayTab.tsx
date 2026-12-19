@@ -3727,7 +3727,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
               const name = G.catalog.leaders[cap.leaderId]?.name ?? cap.leaderId;
               const target = G.pendingChoice?.kind === 'CatchThemBySurpriseMovePick' ? G.pendingChoice.targetSystemId : '';
               const dest = G.catalog.systems[target]?.name ?? target;
-              if (window.confirm(`Bring the captured ${name} along to ${dest}?\n\n(If all your units leave and the captive stays, they are rescued.)`)) {
+              if (window.confirm(`Bring the captured ${name} along to ${dest}?\n\n(They take no transport space. If all your units leave and the captive stays, they are rescued.)`)) {
                 bringCaptives.push(cap.leaderId);
               }
             }
@@ -11738,7 +11738,7 @@ function CommandPanel({ G, side, onActivate, onReveal, onPass, onRevealBase }: {
                             ? [...b.filter((x) => x !== c.leaderId), c.leaderId]
                             : b.filter((x) => x !== c.leaderId))} />
                         <span>Bring captured <b>{lname}</b> along
-                          <span style={{ color: '#888' }}> (if every unit leaves without them, they are rescued)</span></span>
+                          <span style={{ color: '#888' }}> (takes no transport space; if every unit leaves without them, they are rescued)</span></span>
                       </label>
                     );
                   })}

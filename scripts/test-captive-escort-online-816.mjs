@@ -17,6 +17,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { register } = await import('tsx/esm/api'); register();
 const { createGame } = await import('../src/engine/setup.ts');
 const M = await import('../src/engine/mechanics.ts');
+const { activateSystem } = await import('../src/engine/phases.ts');
 const { rebellionAdapter } = await import('../src/adapter/rebellionAdapter.ts');
 const { makeOnlinePhases } = await import('../src/online/onlineEngine.ts');
 const j = (p) => JSON.parse(readFileSync(join(ROOT, 'assets', p), 'utf8'));
@@ -73,6 +74,28 @@ console.log('\n[ an action without the field still leaves the captive put ]');
     moveOrders: [{ fromSystemId: PRISON, unitInstanceIds: moving }] }, 'Empire');
   check('units moved', G.map.systems[DEST].units.length >= 2);
   check('captive stays in the still-garrisoned prison', captiveAt(G) === PRISON, String(captiveAt(G)));
+}
+
+console.log('\n[ #906 a captive rides free on a full carrier ]');
+{
+  // RR "Captured Leaders": the Imperial player can move a captured leader "as
+  // if it were a ground unit, but it does not count toward transport capacity."
+  // The reporter's move: one Assault Carrier (4) with 2 TIEs + tank + trooper.
+  const load = (extra) => {
+    const { G, DEST, leader } = build();
+    G.map.systems[PRISON].units = [];
+    for (const t of ['assault-carrier', 'tie-fighter', 'tie-fighter', 'assault-tank', 'stormtrooper', ...extra]) M.deployUnit(G, 'Empire', t, PRISON);
+    const ids = G.map.systems[PRISON].units.map((u) => u.instanceId);
+    const r = activateSystem(G, 'Empire', leader, DEST, [{ fromSystemId: PRISON, unitInstanceIds: ids }], ['mon-mothma']);
+    return { G, DEST, r };
+  };
+  const full = load([]);
+  check('a full carrier plus the captive is legal', full.r.ok && captiveAt(full.G) === full.DEST, JSON.stringify(full.r));
+  const over = load(['stormtrooper']);
+  check('a fifth UNIT is still refused', !over.r.ok && captiveAt(over.G) === PRISON, JSON.stringify(over.r));
+  const src = readFileSync(join(ROOT, 'src/play/PlayTab.tsx'), 'utf8');
+  check('both captive offers say they take no transport space',
+    /\(takes no transport space;/.test(src) && /They take no transport space\./.test(src));
 }
 
 console.log('[ the choice is visible in the move panel (#816: "If there was an option, I couldn\'t find it") ]');
