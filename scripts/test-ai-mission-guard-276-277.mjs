@@ -25,7 +25,11 @@ check('draw-them-out useful when a Rebel leader is in pool', !ai.missionRevealIs
 // #277 Single Reactor Ignition — pointless with no Rebel ground / markers.
 G.map.systems[sys].units = (G.map.systems[sys].units || []).filter(u => u.side !== 'Rebel');
 delete G.map.systems[sys].targetMarkers;
-check('SRI pointless with no Rebel ground or markers', ai.missionRevealIsPointless(G, 'Empire', 'single-reactor-ignition', sys));
+// The card also finds a hidden base, so only a world the Empire has ruled out
+// is a wasted shot (#539).
+check('SRI useful where the hidden base could still be', !ai.missionRevealIsPointless(G, 'Empire', 'single-reactor-ignition', sys));
+G.empireSearchedRuledOut = [...(G.empireSearchedRuledOut ?? []), sys];
+check('SRI pointless with no Rebel ground or markers on a ruled-out world', ai.missionRevealIsPointless(G, 'Empire', 'single-reactor-ignition', sys));
 M.deployUnit(G, 'Rebel', 'rebel-trooper', sys);
 check('SRI useful when a Rebel ground unit is present', !ai.missionRevealIsPointless(G, 'Empire', 'single-reactor-ignition', sys));
 // markers also make it useful

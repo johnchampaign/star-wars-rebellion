@@ -25,7 +25,7 @@ import * as combat from '../engine/combat';
 import { unitsAvailableInSupply } from '../engine/mechanics';
 import { PROJECT_ONLY_UNIT_IDS } from '../engine/units';
 import { pickBestCinematicPlay, rebelCanWipeEmpireGround } from '../engine/cinematicTactics';
-import { missionTargets, missionRevealIsPointless } from '../engine/missionTargets';
+import { missionTargets, missionRevealIsPointless, baseCouldBeAt } from '../engine/missionTargets';
 // Re-exported so existing callers/tests that import it from the AI module keep
 // working now that the canonical definition lives in the engine (#304).
 export { missionRevealIsPointless } from '../engine/missionTargets';
@@ -34,6 +34,7 @@ import { COST_OBJECTIVES, objectiveProgress, objectiveConditionMet, objectiveRep
 // pure from public state each turn. Env-gated (SWR_EMPIRE_PLANNER=1); off by
 // default → byte-identical to the pre-planner scorer.
 import { derivePlan, deriveNarrowPlan, planSystemBonus, deployProximityScore, PLANNER_ENABLED, HUNT_OCCUPY_ENABLED, empireSearchedSet, type StrikeFleetPlan } from './empirePlanner';
+import { deriveDeathStarPlan, stationFireReady, DS_STRIKE, DS_STRIKE_CARDS, DS_STRIKE_FIRE_MAX, type DeathStarPlan } from './deathStarPlan';
 import { log as logEvent } from '../engine/log';
 import { rankerCoversSide, rankCandidates, RANKER_ROLLOUT } from './candidateRanker';
 
@@ -435,6 +436,52 @@ export function empireStrikePlan(G: GameState): StrikeFleetPlan | null {
   if (!PLANNER_ENABLED) return null;
   return derivePlan(G) ?? deriveNarrowPlan(G, empireLiveBaseCandidates(G));
 }
+
+/** SWR_DS_STRIKE (#539): the committed Death Star plan for this board. */
+const dsPlanMemo = new WeakMap<GameState, { key: string; plan: DeathStarPlan | null }>();
+export function empireDeathStarPlan(G: GameState): DeathStarPlan | null {
+  if (!DS_STRIKE) return null;
+  const key = `${G.phase}:${G.timeMarker}:${G.turnLog?.length ?? 0}:${G.empire.leadersOnMissions?.length ?? 0}:${G.empire.missionHand?.length ?? 0}`;
+  const hit = dsPlanMemo.get(G);
+  if (hit && hit.key === key) return hit.plan;
+  const aims = G.rebelBaseRevealed ? [G.rebelBaseSystemId] : empireLiveBaseCandidates(G);
+  const plan = deriveDeathStarPlan(G, aims);
+  dsPlanMemo.set(G, { key, plan });
+  return plan;
+}
+
+/** The plan's next Command action, or null when it has nothing to do right now:
+ *  fire if the station stands on its target and the card is on a leader, else
+ *  make this round's jump. */
+export function deathStarPlanAction(G: GameState): CommandAction | null {
+  const plan = empireDeathStarPlan(G);
+  if (!plan || G.phase !== 'Command') return null;
+  if (plan.fireAt && plan.fireDist === 0) {
+    for (const missionId of DS_STRIKE_CARDS) {
+      const am = (G.empire.leadersOnMissions ?? []).find((m) => m.missionId === missionId);
+      const card = G.catalog.missions[missionId];
+      if (!am || !card) continue;
+      const fit = am.leaderIds.reduce((a, l) => a + leaderSkillFit(G, l as LeaderId, missionId), 0);
+      if (fit < card.skillCost || !missionTargets(G, 'Empire', missionId).systemIds.includes(plan.fireAt)) continue;
+      return { kind: 'reveal', missionId, targetSystemId: plan.fireAt, score: DS_PLAN_SCORE + 20 };
+    }
+    return null;
+  }
+  if (plan.hop === plan.from) return null;
+  const station = plannedMoveOrders(G, 'Empire', plan.hop).find((o) => o.fromSystemId === plan.from);
+  const carried = station && G.map.systems[plan.from].units.some((u) =>
+    u.typeId === 'death-star' && station.unitInstanceIds.includes(u.instanceId));
+  if (!carried) return null;
+  // A quiet jump takes the weakest mover; a jump into Rebel units the best.
+  const fight = (G.map.systems[plan.hop]?.units ?? []).some((u) => u.side === 'Rebel');
+  const movers = (G.empire.leaderPool as LeaderId[])
+    .map((lid) => ({ lid, tv: (G.catalog.leaders[lid]?.tacticValues.space ?? 0) + (G.catalog.leaders[lid]?.tacticValues.ground ?? 0) }))
+    .filter((x) => x.tv > 0)
+    .sort((a, b) => (fight ? b.tv - a.tv : a.tv - b.tv) || (a.lid < b.lid ? -1 : 1));
+  if (movers.length === 0) return null;
+  return { kind: 'activate', leaderId: movers[0].lid, targetSystemId: plan.hop, score: DS_PLAN_SCORE };
+}
+const DS_PLAN_SCORE = 60;
 
 const RM_GATE_ONE_HOP: boolean = (() => {
   try {
@@ -1328,6 +1375,12 @@ function missionSituationalAdjust(G: GameState, missionId: string, side: Side, a
     const choke = SABOTAGE_CLEAR_BUMP ? sabotageChokeWeight(G) : 0;
     const captureKinds = new Set(['capture-rebel-operative', 'collect-bounty', 'detained']);
     if (captureKinds.has(missionId) && empireHoldingCapture(G)) adj -= 10;
+    // SWR_DS_STRIKE: the station cards are kept for the base. They get a leader
+    // the round the station can fire on a short-list world, and not before.
+    if (DS_STRIKE && (DS_STRIKE_CARDS as readonly string[]).includes(missionId)) {
+      const plan = empireDeathStarPlan(G);
+      if (plan) adj += stationFireReady(plan) ? (missionId === 'superlaser-online' ? 45 : 30) : -40;
+    }
     const probeKinds = new Set(['gather-intel', 'research-and-development']);
     // R&D is suppressed here as a PROBE mission — but the card is a choice, and
     // its other half ("remove a sabotage marker from this system and draw 1
@@ -2288,6 +2341,12 @@ export function empireMissionTargetScore(G: GameState, missionId: string, target
   // Generally prefer high-resource systems for build/diplomacy missions.
   const resourceWeight = (sys.resources?.length ?? 0);
   const sysState = G.map.systems[targetSysId];
+  // Firing the station on a world with nothing visible on it is only a guess at
+  // a hidden base: worth a card once the plan's short list is down to a few
+  // worlds, never on a long one (#539).
+  if ((DS_STRIKE_CARDS as readonly string[]).includes(missionId) && baseCouldBeAt(G, targetSysId)
+    && !(sysState?.units ?? []).some((u) => u.side === 'Rebel') && sysState?.loyalty !== 'rebel'
+    && (!DS_STRIKE || empireLiveBaseCandidates(G).length > DS_STRIKE_FIRE_MAX)) s -= 100;
   const gain = EMPIRE_LOYALTY_GAIN[missionId] ?? 0;
   if (LOYALTY_YIELD && gain > 0) {
     s += resourceWeight * 2;
@@ -3575,7 +3634,11 @@ function planAssignment(G: GameState, side: Side): Array<{ missionId: string; le
       const empireHoldsSomewhere = !CAPTURE_OP || Object.entries(G.map.systems).some(
         ([sid, ss]) => !G.catalog.systems[sid]?.isRemote
           && (ss.units ?? []).some((u) => u.side === 'Empire'));
-      if (!oppHasLeaders || !empireHoldsSomewhere) return null;
+      // SWR_DS_STRIKE: the station is one jump from its target, so the card has
+      // no useful target yet; the plan's own activation creates it first.
+      const STATION_CARD = DS_STRIKE > 0 && side === 'Empire'
+        && (DS_STRIKE_CARDS as readonly string[]).includes(missionId) && stationFireReady(empireDeathStarPlan(G));
+      if (!STATION_CARD && (!oppHasLeaders || !empireHoldsSomewhere)) return null;
     }
     // Base mission value + situational + leader bonuses minus the
     // opportunity cost of using N leaders (we'd rather a 1-leader plan
@@ -3594,11 +3657,20 @@ function planAssignment(G: GameState, side: Side): Array<{ missionId: string; le
   const usedMissions = new Set<string>();
   // Computed once: board-derived and unchanged by which missions we assign.
   const rebelStrikeReserveWanted = side === 'Rebel' && rebelStrikeTargetExists(G);
+  const stationPlan = DS_STRIKE > 0 && side === 'Empire' ? empireDeathStarPlan(G) : null;
+  const stationShot = stationFireReady(stationPlan) ? stationPlan : null;
   while (true) {
     const available = (f.leaderPool as LeaderId[]).filter((lid) => !usedLeaders.has(lid));
     if (available.length === 0) break;
     // Empire reserve: stop if we'd leave fewer than EMPIRE_RESERVE_LEADERS in pool.
-    if (side === 'Empire' && f.leaderPool.length - usedLeaders.size <= empireReserveLeaders(f.leaderPool.length)) break;
+    // EXCEPTION (SWR_DS_STRIKE): a station that can fire this round is what the
+    // reserve is FOR. Its card may dip into it, once, as long as a leader is
+    // left to make the jump.
+    let stationOnly = false;
+    if (side === 'Empire' && f.leaderPool.length - usedLeaders.size <= empireReserveLeaders(f.leaderPool.length)) {
+      stationOnly = !!stationShot && !DS_STRIKE_CARDS.some((id) => usedMissions.has(id));
+      if (!stationOnly) break;
+    }
     // REBEL STRIKE RESERVE (the alpha-strike prerequisite). Activating a system
     // needs a leader from the POOL, but the planner happily committed all 4 to
     // missions — measured leaderPool=0 / activate-actions=0 at Command, which
@@ -3611,8 +3683,10 @@ function planAssignment(G: GameState, side: Side): Array<{ missionId: string; le
     let best: Plan | null = null;
     for (const missionId of hand) {
       if (usedMissions.has(missionId)) continue;
+      if (stationOnly && !(DS_STRIKE_CARDS as readonly string[]).includes(missionId)) continue;
       const p = computePlanForMission(missionId, available);
       if (!p) continue;
+      if (stationOnly && available.length - p.leaderIds.length < stationShot!.fireDist) continue;
       if (!best || p.score > best.score) best = p;
     }
     if (!best || best.score <= 0) break;
@@ -3828,7 +3902,14 @@ export function plannedMoveOrders(
   let sdBudget = side === 'Empire' ? fleetSpreadSdBudget(G, targetSystemId) : Infinity;
   // SWR_DETACHMENT: one source sends a detachment. Try the source with the
   // most ground first (a land grab needs a trooper), then the most fighters.
-  const detach = side === 'Empire' && detachmentApplies(G, targetSystemId);
+  // SWR_DS_STRIKE: the plan's own jump carries the station, whatever the caution
+  // and bunker holds below say, and is never cut down to a detachment.
+  const dsPlan = side === 'Empire' ? empireDeathStarPlan(G) : null;
+  const dsJump = !!dsPlan && dsPlan.hop !== dsPlan.from && dsPlan.hop === targetSystemId;
+  // Firing this round: arrive without ground, so a hidden base is not revealed
+  // (and its fleet not drawn onto the station) before the superlaser resolves.
+  const dsSilent = dsJump && dsPlan!.fireAt === targetSystemId && dsPlan!.superlaserAssigned && !G.rebelBaseRevealed;
+  const detach = side === 'Empire' && !dsJump && detachmentApplies(G, targetSystemId);
   let detachSent = false;
   if (detach) {
     const count = (sid: string, pred: (t: NonNullable<GameState['catalog']['unitTypes'][string]>) => boolean) =>
@@ -3869,7 +3950,7 @@ export function plannedMoveOrders(
     //
     // Still moves when the destination is safe, and still goes to the
     // revealed base, which is the one place it is supposed to be risked.
-    const dsUnsafeHere = DEATH_STAR_CAUTION
+    const dsUnsafeHere = DEATH_STAR_CAUTION && !(dsJump && fromId === dsPlan!.from)
       && !(G.rebelBaseRevealed && targetSystemId === G.rebelBaseSystemId)
       && ((G.map.systems[targetSystemId]?.units ?? []).some((u) =>
             u.side !== side && G.catalog.unitTypes[u.typeId]?.theater === 'space')
@@ -3884,6 +3965,7 @@ export function plannedMoveOrders(
     // station when nothing else moves — that fallback is exactly how a parked
     // station would walk out from under its bunker.
     const bunkerHold = DS_BUNKER && side === 'Empire' && hasImperialBunker(G, fromId)
+      && !(dsJump && fromId === dsPlan!.from)
       && !(G.rebelBaseRevealed && targetSystemId === G.rebelBaseSystemId)
       && !empireWantsSuperlaser(G);
     const bunkerHeld: typeof mine = [];
@@ -3931,7 +4013,7 @@ export function plannedMoveOrders(
     const worthHolding = ss.subjugated || (produces && ss.loyalty === 'imperial');
     const groundReserve = (side === 'Empire' && worthHolding && ground.length > 0
       && !G.rebelBaseRevealed) ? 1 : 0;
-    const groundCandidates = ground.slice(0, Math.max(0, ground.length - groundReserve));
+    const groundCandidates = dsSilent ? [] : ground.slice(0, Math.max(0, ground.length - groundReserve));
     // #814: never strip an unbunkered construction site down to the station
     // alone — rr: if the Death Star Under Construction is the Empire's only
     // ship when the Rebels attack, it is destroyed. Keep one ship: a fighter if
@@ -5162,6 +5244,17 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
   if (side === 'Empire' && actions.some((a) => a.kind === 'reveal' && a.missionId === 'research-and-development')) {
     const others = actions.filter((a) => !(a.kind === 'reveal' && a.missionId === 'research-and-development'));
     if (empireShouldHoldRnd(G, others)) { actions.length = 0; actions.push(...others); }
+  }
+  // SWR_DS_STRIKE: the committed plan's step leads the list (the search takes it
+  // outright, see searchMctsCommand), replacing any lower-scored twin.
+  if (side === 'Empire' && DS_STRIKE) {
+    const step = deathStarPlanAction(G);
+    if (step) {
+      const same = (a: CommandAction) => a.kind === step.kind && a.kind !== 'pass' && step.kind !== 'pass'
+        && a.targetSystemId === step.targetSystemId && (a.kind !== 'reveal' || step.kind !== 'reveal' || a.missionId === step.missionId);
+      const rest = actions.filter((a) => !same(a));
+      actions.length = 0; actions.push(step, ...rest);
+    }
   }
   actions.push({ kind: 'pass', score: PASS_ACTION_SCORE });
   actions.sort((a, b) => b.score - a.score);

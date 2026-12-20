@@ -438,6 +438,18 @@ export function deathStarProjectAvailable(G: GameState): boolean {
   return unitsAvailableInSupply(G, 'death-star-under-construction') > 0;
 }
 
+/** Could the hidden base be here, from what the Empire publicly knows: not
+ *  probed away, not searched, not Imperial-held, not destroyed? Never reads the
+ *  true location, so it is safe to show to either player. */
+export function baseCouldBeAt(G: GameState, sysId: SystemId): boolean {
+  if (G.rebelBaseRevealed || G.catalog.systems[sysId]?.isCoruscant) return false;
+  const ss = G.map.systems[sysId];
+  if (!ss || ss.destroyed || ss.loyalty === 'imperial' || ss.subjugated) return false;
+  if ((G.empireSearchedRuledOut ?? []).includes(sysId)) return false;
+  if ((G.empire.probeHand ?? []).some((pid) => G.catalog.probes[pid]?.systemId === sysId)) return false;
+  return !ss.units.some((u) => u.side === 'Empire' && G.catalog.unitTypes[u.typeId]?.theater === 'ground');
+}
+
 // ============================================================================
 // Pointless-effect evaluation
 // ============================================================================
@@ -509,7 +521,7 @@ export function missionRevealIsPointless(
       const rebelGround = (ss?.units ?? []).some(
         (u) => u.side === 'Rebel' && G.catalog.unitTypes[u.typeId]?.theater === 'ground');
       const markers = (ss?.targetMarkers?.length ?? 0) > 0;
-      return !rebelGround && !markers;
+      return !rebelGround && !markers && !baseCouldBeAt(G, sysId);
     }
     case 'hidden-fleet': {
       // "Move units from the 'Rebel Base' space to this system" — RAW bypasses
@@ -606,7 +618,10 @@ export function missionRevealIsPointless(
       if (side !== 'Empire') return false;
       const hasRebelUnits = (ss?.units ?? []).some((u) => u.side === 'Rebel');
       const rebelLoyal = ss?.loyalty === 'rebel';
-      return !hasRebelUnits && !rebelLoyal;
+      // A hidden base's units are not on the map, so "nothing here" is only true
+      // of a world the Empire has ruled out: destroying the base's system wins
+      // the game whether or not it was revealed (#539).
+      return !hasRebelUnits && !rebelLoyal && !baseCouldBeAt(G, sysId);
     }
     case 'assault':
       // Destroys up to 3 Empire STORMTROOPERS at a subjugated system (the handler

@@ -35,7 +35,8 @@
 import type { GameState, Side, SystemId } from '../engine/types';
 import * as phases from '../engine/phases';
 import { log as logEvent } from '../engine/log';
-import { bestCommandAction, tryCommandAction, stepOnce } from './randomAI';
+import { bestCommandAction, tryCommandAction, stepOnce, deathStarPlanAction } from './randomAI';
+import { DS_STRIKE } from './deathStarPlan';
 import { rankCandidates, rankerPriors, RANKER_PRIOR_W, RANKER_TOPK, getRankerFinal } from './candidateRanker';
 import { evaluate, leafEvaluate } from './boardEval';
 
@@ -602,6 +603,14 @@ export function searchMctsCommand(G: GameState, side: Side, cfg?: Partial<MctsCo
   if (G.pendingChoice || G.pendingMission || G.pendingCombat) return null;
   // Post-reveal switch: a declined search is the heuristic's turn (see above).
   if (postRevealHeuristic && side === 'Empire' && G.rebelBaseRevealed) return null;
+
+  // SWR_DS_STRIKE=1: a committed multi-round plan is followed, not re-decided.
+  // Each jump pays off rounds after the search horizon, so left to the rollouts
+  // the march would be dropped halfway (#539).
+  if (DS_STRIKE === 1 && side === 'Empire') {
+    const step = deathStarPlanAction(G);
+    if (step) return { chosen: step, trace: { policy: 'ds-plan', chose: step, alts: [] } };
+  }
 
   const conf = { ...defaultConfig(), ...cfg };
   const t0 = Date.now();
