@@ -89,3 +89,16 @@ export function notImplemented(G: GameState, id: string, title: string, details?
   G.pendingNotices.push({ id, title, details, kind: 'notImplemented' });
   log(G, { kind: 'not-implemented', payload: { id, title } });
 }
+
+/** Tell both players what the Rebel rolled for Discredit Rebellion (#909).
+ *  The roll resolved straight into the log, so a Rebel who chose to roll
+ *  never saw the die and could not tell why reputation did or did not move. */
+export function discreditRollNotice(G: GameState, faces: string[], special: boolean): void {
+  const name = (f: string) => f === 'direct-hit' ? 'direct hit' : f;
+  pushNotice(G, `discredit-roll-t${G.timeMarker}-${G.turnLog.length}`, 'Discredit Rebellion — the roll',
+    `The Rebels rolled ${faces.length === 1 ? '1 die' : `${faces.length} dice`}: ${faces.map(name).join(', ')}. ` +
+    (special
+      ? 'That includes a special, so the Rebels lose 1 reputation.'
+      : 'No special was rolled, so the Rebels keep their reputation. Only a special counts for this card; hits and direct hits do not.') +
+    ' The sabotage markers stay on the board.');
+}

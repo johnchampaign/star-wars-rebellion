@@ -865,7 +865,7 @@
       "isAttempt": false,
       "leaderPortrait": "motti",
       "effectKey": "discredit-rebellion",
-      "rulesText": "Resolve on a sabotaged system. Rebel player must remove all sabotage markers on the board, or roll 1 die — on any success, Rebels lose 1 reputation. If Motti is assigned, Rebels roll 2 dice instead.",
+      "rulesText": "Resolve on a sabotaged system. Rebel player must remove all sabotage markers on the board, or roll 1 die — if he rolls at least 1 special, Rebels lose 1 reputation. If Motti is assigned, Rebels roll 2 dice instead.",
       "image": "Discredit Rebellion.png",
       "set": "rote"
     },

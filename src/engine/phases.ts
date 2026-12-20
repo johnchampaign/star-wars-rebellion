@@ -11,7 +11,7 @@ import type {
 // (Phase advances from Setup → Assignment internally; no extra imports needed.)
 import * as M from './mechanics';
 import { beginCombat, runCombat, setOutOfTurnCombatResume } from './combat';
-import { log, logState, pushNotice } from './log';
+import { log, logState, pushNotice, discreditRollNotice } from './log';
 import { pickDsucSite } from './setup';
 import * as Handlers from './handlers/registry';
 import { missionTargets } from './missionTargets';
@@ -4362,6 +4362,7 @@ export function resolveDiscreditRebellion(G: GameState, action: 'remove' | 'roll
     // The trigger is the special symbol, NOT a hit/direct-hit.
     const special = faces.some((f) => f === 'special');
     log(G, { kind: 'discredit-rebellion-roll', side: 'Rebel', payload: { faces, special, diceCount: pc.diceCount } });
+    discreditRollNotice(G, faces, special);
     if (special) M.loseReputation(G, 1);
   }
   resumeMissionAfterChoice(G);

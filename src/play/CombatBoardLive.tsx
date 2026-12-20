@@ -2760,12 +2760,20 @@ function CinematicHealPanel({ G, choice, onPersist }: {
   return (
     <div>
       <div style={{ fontSize: 13, marginBottom: 6 }}>
-        <b>Removing damage</b> — spend your ★ dice to heal your own units (each ★
-        removes 1 damage from a unit of the matching colour).{' '}
+        {/* ◈, not ★ (#908): the dice above draw a special as ◈ and a direct hit
+          * as ✶, so "spend your ★ dice" sent a player counting direct hits. */}
+        <b>Removing damage</b> — spend your special (◈) dice to heal your own units (each ◈
+        removes 1 damage from a unit whose health is that die's colour).{' '}
         <span style={{ opacity: 0.7 }}>
-          Red ★ {usedBy('red')}/{choice.budget.red} · Black ★ {usedBy('black')}/{choice.budget.black}
+          Red ◈ {usedBy('red')}/{choice.budget.red} · Black ◈ {usedBy('black')}/{choice.budget.black}
         </span>
       </div>
+      {(['red', 'black'] as const).filter((c) => choice.budget[c] > 0 && !choice.candidates.some((x) => x.color === c)).map((c) => (
+        <div key={c} style={{ fontSize: 12, opacity: 0.75, marginBottom: 6 }}>
+          Your {c} ◈ {choice.budget[c] === 1 ? 'die has' : 'dice have'} no damaged {c}-health unit to heal, so {choice.budget[c] === 1 ? 'it' : 'they'} can't be spent here.
+          A direct hit (✶) is not a special and never heals.
+        </div>
+      ))}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8 }}>
         {choice.candidates.map((cand) => {
           const cur = alloc[cand.instanceId] ?? 0;

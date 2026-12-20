@@ -6,7 +6,7 @@ import type { GameState, Side, LeaderId, SystemId } from '../types';
 import * as M from '../mechanics';
 import { register, type EffectHandler, type EffectContext } from './registry';
 import { beginCombat, runCombat } from '../combat';
-import { notImplemented, log, pushNotice } from '../log';
+import { notImplemented, log, pushNotice, discreditRollNotice } from '../log';
 import { shuffle, nextInt, rollDie } from '../rng';
 import { leaderRecruitable, postDestroyedSystemCull, superlaserAftermath } from '../phases';
 import { requestChoice, registerChoice } from '../choices';
@@ -1730,7 +1730,7 @@ const imperialPromotion: EffectHandler = (G, ctx) => {
 const discreditRebellion: EffectHandler = (G, ctx) => {
   // Rebel chooses: remove ALL sabotage markers on the board (avoids the
   // reputation risk but loses the markers' ongoing pressure), or roll
-  // dice — 2 with Motti assigned, 1 otherwise. Any success costs 1 rep.
+  // dice — 2 with Motti assigned, 1 otherwise. A special costs 1 rep.
   const diceCount = ctx.leaderIds.includes('motti') ? 2 : 1;
   const sabotageSystemIds = Object.entries(G.map.systems)
     .filter(([_sid, ss]) => ss.sabotage)
@@ -1744,6 +1744,7 @@ const discreditRebellion: EffectHandler = (G, ctx) => {
     // The trigger is the special symbol, NOT a hit/direct-hit.
     const special = faces.some((f) => f === 'special');
     log(G, { kind: 'discredit-rebellion-roll', side: 'Empire', payload: { faces, special, diceCount } });
+    discreditRollNotice(G, faces, special);
     if (special) M.loseReputation(G, 1);
     return true;
   }

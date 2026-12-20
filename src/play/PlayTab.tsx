@@ -1595,7 +1595,9 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     });
     if (run.fresh && cueAutoShownRef.current !== sig) {
       cueAutoShownRef.current = sig;
-      setCueShown(true);
+      // #910: a player who turned the automatic display off still gets the
+      // folded "Last opponent actions" button, just not the labels unasked.
+      setCueShown(cueAutoShowEnabled());
       setCueStep(null);
     } else if (!run.fresh && cueAutoShownRef.current === sig) {
       // The viewer has taken their turn: fold the cues away once. A replay
@@ -9175,6 +9177,29 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
  *  the board and never blocks it: no OK click, and every button only changes
  *  what is drawn (it never submits a game action). With several actions the
  *  player can step through them in order or see them all at once. */
+const LS_CUE_AUTOSHOW = 'rebellion-cue-autoshow';
+/** #910 — whether the opponent's actions open on the board by themselves at
+ *  the start of the viewer's turn. On unless the player switched it off. */
+function cueAutoShowEnabled(): boolean {
+  try { return localStorage.getItem(LS_CUE_AUTOSHOW) !== '0'; } catch { return true; }
+}
+
+function CueAutoShowToggle() {
+  const [on, setOn] = useState(cueAutoShowEnabled);
+  return (
+    <label style={{ fontSize: 11, color: '#aab8c8', marginLeft: 8, cursor: 'pointer', userSelect: 'none' }}
+      title="When off, the opponent's actions stay folded until you click to see them">
+      <input type="checkbox" checked={on} style={{ verticalAlign: 'middle', marginRight: 4 }}
+        onChange={(e) => {
+          const v = e.target.checked;
+          setOn(v);
+          try { if (v) localStorage.removeItem(LS_CUE_AUTOSHOW); else localStorage.setItem(LS_CUE_AUTOSHOW, '0'); } catch { /* private mode */ }
+        }} />
+      show automatically each turn
+    </label>
+  );
+}
+
 function OpponentCuePanel({ run, shown, step, onShow, onHide, onStep }: {
   G: GameState; run: OpponentCueRun; shown: boolean; step: number | null;
   onShow: () => void; onHide: () => void; onStep: (s: number | null) => void;
@@ -9192,6 +9217,7 @@ function OpponentCuePanel({ run, shown, step, onShow, onHide, onStep }: {
           title="Show the opponent's last actions on the board again">
           ▸ Last opponent action{n > 1 ? `s (${n})` : ''}
         </button>
+        <CueAutoShowToggle />
       </div>
     );
   }
@@ -9219,6 +9245,7 @@ function OpponentCuePanel({ run, shown, step, onShow, onHide, onStep }: {
               disabled={step === null}>All</button>
           </>
         )}
+        <CueAutoShowToggle />
         <button className="tab-button" style={btn} onClick={onHide}>Hide</button>
       </div>
       {items.map(({ c, i }) => (
