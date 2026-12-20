@@ -3,6 +3,9 @@ import ReactDOM from 'react-dom/client';
 import { UpdateBanner, SplashScreen } from 'digital-boardgame-framework/client';
 import App from './App';
 import './styles.css';
+import { installArtRetry } from './play/unitImages';
+
+installArtRetry();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

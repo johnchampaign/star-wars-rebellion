@@ -58,10 +58,35 @@ export function setUnitStyle(style: UnitImageStyle): void {
   else localStorage.setItem(STYLE_KEY, style);
 }
 
-// Per-module cache-bust suffix appended to unit image URLs in prod builds.
-// Forces Cloudflare's edge cache to fetch fresh PNGs instead of serving
-// stale FFG art from older deployments.
-const UNIT_IMG_BUST = import.meta.env.PROD ? `?v=${Date.now()}` : '';
+// Cache-bust suffix appended to unit image URLs in prod builds, so a deploy
+// never serves stale art from an older one. It is the BUILD id, not the page
+// load time (#907): a per-load timestamp made every visit re-download every
+// picture, so any dropped request left a blank picture for the whole session.
+const UNIT_IMG_BUST = import.meta.env.PROD
+  ? `?v=${(typeof __DBF_BUILD_ID__ !== 'undefined' && __DBF_BUILD_ID__) || Date.now()}` : '';
+
+/** Retry our own art when a load fails (#907). One dropped request used to
+ *  leave that picture blank until the page was reloaded. Covers <img> and SVG
+ *  <image>, anywhere in the page, through one capturing listener: React only
+ *  rewrites src/href when the prop changes, so the retried URL sticks. */
+export function installArtRetry(doc: Document = document, delays: number[] = [1500, 5000]): void {
+  const tries = new WeakMap<Element, number>();
+  doc.addEventListener('error', (e) => {
+    const el = e.target as Element | null;
+    if (!el || (el.tagName !== 'IMG' && el.tagName.toLowerCase() !== 'image')) return;
+    const attr = el.tagName === 'IMG' ? 'src' : (el.hasAttribute('href') ? 'href' : 'xlink:href');
+    const url = el.getAttribute(attr);
+    if (!url || !url.includes('/dev-assets/')) return;
+    const n = tries.get(el) ?? 0;
+    if (n >= delays.length) return;
+    tries.set(el, n + 1);
+    setTimeout(() => {
+      if (el.getAttribute(attr) !== url) return; // React moved on to another picture
+      const clean = url.replace(/([?&])retry=\d+&?/, '$1').replace(/[?&]$/, '');
+      el.setAttribute(attr, `${clean}${clean.includes('?') ? '&' : '?'}retry=${n + 1}`);
+    }, delays[n]);
+  }, true);
+}
 
 /** Build URL for a unit's image based on current style. Priority:
  *    1. 'token' style → author-original art shipped from /dev-assets/

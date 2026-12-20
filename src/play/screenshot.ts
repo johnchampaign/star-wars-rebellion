@@ -24,6 +24,40 @@ export function screenshotAutoCaptureSafe(): boolean {
   }
 }
 
+/** html2canvas draws an inline <svg> by turning it into a standalone image,
+ *  and a standalone SVG image may not load anything external. So every unit
+ *  and leader picture on the map came out missing, and the report preview
+ *  looked like the whole board's art had broken (#907). Swap each SVG
+ *  <image> in the CLONE for a data: URL (from the browser cache, so cheap);
+ *  the live page is untouched. */
+async function inlineSvgImages(doc: Document): Promise<void> {
+  const cache = new Map<string, Promise<string | null>>();
+  const toDataUrl = (url: string) => {
+    let p = cache.get(url);
+    if (!p) {
+      p = fetch(url).then((r) => (r.ok ? r.blob() : null)).then((b) => b && new Promise<string | null>((res) => {
+        const fr = new FileReader();
+        fr.onload = () => res(typeof fr.result === 'string' ? fr.result : null);
+        fr.onerror = () => res(null);
+        fr.readAsDataURL(b);
+      })).catch(() => null);
+      cache.set(url, p);
+    }
+    return p;
+  };
+  const images = Array.from(doc.querySelectorAll('svg image'));
+  await Promise.race([
+    Promise.all(images.map(async (img) => {
+      const attr = img.hasAttribute('href') ? 'href' : 'xlink:href';
+      const url = img.getAttribute(attr);
+      if (!url || url.startsWith('data:')) return;
+      const data = await toDataUrl(new URL(url, doc.baseURI || location.href).href);
+      if (data) img.setAttribute(attr, data);
+    })),
+    new Promise((r) => setTimeout(r, 3000)), // never hold the report up
+  ]);
+}
+
 export async function capturePageScreenshot(): Promise<string | null> {
   try {
     const { default: html2canvas } = await import('html2canvas');
@@ -37,6 +71,7 @@ export async function capturePageScreenshot(): Promise<string | null> {
       useCORS: true,
       logging: false,
       backgroundColor: '#15171c',
+      onclone: inlineSvgImages,
     });
     const dataUrl = canvas.toDataURL('image/png');
     const comma = dataUrl.indexOf(',');
