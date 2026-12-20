@@ -25,7 +25,7 @@ import * as combat from '../engine/combat';
 import { unitsAvailableInSupply } from '../engine/mechanics';
 import { PROJECT_ONLY_UNIT_IDS } from '../engine/units';
 import { pickBestCinematicPlay, rebelCanWipeEmpireGround } from '../engine/cinematicTactics';
-import { missionTargets, missionRevealIsPointless } from '../engine/missionTargets';
+import { missionTargets, missionRevealIsPointless, baseCouldBeAt } from '../engine/missionTargets';
 // Re-exported so existing callers/tests that import it from the AI module keep
 // working now that the canonical definition lives in the engine (#304).
 export { missionRevealIsPointless } from '../engine/missionTargets';
@@ -2288,6 +2288,12 @@ export function empireMissionTargetScore(G: GameState, missionId: string, target
   // Generally prefer high-resource systems for build/diplomacy missions.
   const resourceWeight = (sys.resources?.length ?? 0);
   const sysState = G.map.systems[targetSysId];
+  // Firing the station on a world with nothing visible on it is only a guess at
+  // a hidden base. It is a legal, sometimes winning shot (so the pointless
+  // filter lets it through), but the AI does not gamble the card on it (#539).
+  if ((missionId === 'superlaser-online' || missionId === 'single-reactor-ignition')
+    && baseCouldBeAt(G, targetSysId)
+    && !(sysState?.units ?? []).some((u) => u.side === 'Rebel') && sysState?.loyalty !== 'rebel') s -= 100;
   const gain = EMPIRE_LOYALTY_GAIN[missionId] ?? 0;
   if (LOYALTY_YIELD && gain > 0) {
     s += resourceWeight * 2;
