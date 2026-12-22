@@ -5,7 +5,8 @@
 // (<= 10 candidates). Fixtures are two exact human-Empire boards from the
 // archive where the human went to an outer production world and the AI did
 // not: round 2 (human Utapau, AI Kashyyyk) and round 3 (human Mon Calamari,
-// AI Nal Hutta).
+// AI Nal Hutta). The =0 control also pins SWR_GRAB_YIELD=0 (#868 follow-up):
+// with that lever on, even the ungated scorer already goes to Utapau.
 // Run: node scripts/test-staging-gate-868.mjs
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -18,7 +19,7 @@ const BROWSER = { SWR_EMPIRE_PLANNER: '1', SWR_HUNT_OCCUPY: '1', SWR_MCTS_BELIEF
 if (!mode) {
   let pass = 0, fail = 0;
   for (const [m, flag] of [['on', '1'], ['off', '0']]) {
-    const r = spawnSync(process.execPath, [HERE], { env: { ...process.env, ...BROWSER, GATE_TEST_MODE: m, SWR_STAGING_GATE: flag }, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [HERE], { env: { ...process.env, ...BROWSER, GATE_TEST_MODE: m, SWR_STAGING_GATE: flag, ...(flag === '0' ? { SWR_GRAB_YIELD: '0' } : {}) }, encoding: 'utf8' });
     process.stdout.write(r.stdout); process.stderr.write(r.stderr);
     const mm = r.stdout.match(/(\d+) passed, (\d+) failed/);
     if (!mm || r.status !== 0) fail += mm ? Number(mm[2]) || 1 : 1;

@@ -82,7 +82,9 @@ console.log('[ a destroyed world is not a target ]');
 {
   // Both off reproduces the report: the searched-worlds memory alone also
   // demotes Mygeeto (the Empire searched it before destroying it).
-  const before = pick({ SWR_DESTROYED_GUARD: '0', SWR_SEARCH_MEMORY: '0' });
+  // SWR_GRAB_YIELD=0: the 53 is the reported scorer's number; the #868
+  // land-grab yield adds the world's build value on top.
+  const before = pick({ SWR_DESTROYED_GUARD: '0', SWR_SEARCH_MEMORY: '0', SWR_GRAB_YIELD: '0' });
   check('control: without the guard the destroyed Mygeeto leads at 53 (the reported move)', before === 'mygeeto:53', before);
   const now = pick({ SWR_SEARCH_MEMORY: '0' });
   check('with the guard the AI no longer leads with Mygeeto', !now.startsWith('mygeeto:'), now);

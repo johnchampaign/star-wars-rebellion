@@ -3140,6 +3140,48 @@ const STAGING_GATE: boolean = (() => {
   return true;
 })();
 
+/** SWR_GRAB_YIELD (#856, #868, follow-up to SWR_STAGING_GATE): price an Empire
+ *  land grab by what subjugating the world actually changes in production.
+ *  A subjugated world that is not Imperial-loyal builds the Empire only its
+ *  LEFTMOST icon (phases.ts build), and it builds the Rebel nothing. So the
+ *  grab is worth the Empire's leftmost icon plus the Rebel production it
+ *  blocks: all of a Rebel-loyal world's icons, and a share (_N) of a neutral
+ *  world's, which the Rebel would otherwise have to flip first. The flat
+ *  Rebel-loyal bonus gave one-icon Bothawui what two-icon Kashyyyk got and a
+ *  neutral Mon Calamari's cruiser nothing. _W scales the term.
+ *  On 495 human-Empire boards the AI's middle-7 share went 29.1% -> 22.8%
+ *  (humans 24.6%) and exact agreement 31.3% -> 32.3%; self-play Empire wins
+ *  194 -> 205 of 400 heuristic and 19 -> 26 of 60 realistic, outer-4 held up
+ *  from round 5. ON since 2026-12-22; SWR_GRAB_YIELD=0 is the counterfactual. */
+const GRAB_YIELD: boolean = (() => {
+  try {
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    if (proc?.env?.SWR_GRAB_YIELD === '0') return false;
+  } catch { /* browser: no process */ }
+  return true;
+})();
+const GRAB_YIELD_W: number = (() => {
+  try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_GRAB_YIELD_W; if (v) return Number(v); } catch { /* browser */ }
+  return 1;
+})();
+const GRAB_YIELD_N: number = (() => {
+  try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_GRAB_YIELD_N; if (v) return Number(v); } catch { /* browser */ }
+  return 0.5;
+})();
+
+/** SWR_GRAB_YIELD's value of subjugating `sysId` for the Empire (see above). */
+export function empireGrabYield(G: GameState, sysId: SystemId): number {
+  const def = G.catalog.systems[sysId];
+  const ss = G.map.systems[sysId];
+  if (!def?.buildSlot || !ss) return 0;
+  const icons = (def.resources ?? []).map((r) => ({ theater: r.type, shape: r.shape }));
+  if (icons.length === 0) return 0;
+  const gain = iconBuildValue(G, 'Empire', icons[0]!);
+  const rebelIcons = icons.reduce((a, ic) => a + iconBuildValue(G, 'Rebel', ic), 0);
+  const deny = ss.loyalty === 'rebel' ? rebelIcons : ss.loyalty === 'imperial' ? 0 : GRAB_YIELD_N * rebelIcons;
+  return gain + deny;
+}
+
 /** SWR_DETACHMENT (#870, #868, #855, #856): while the Rebel base is hidden, an
  *  Empire move that is not a fight sends a DETACHMENT, not everything in reach.
  *  The planner brought every unit from every neighbouring system, so a routine
@@ -4437,6 +4479,8 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
             return t?.theater === 'ground' && t.class !== 'structure';
           });
         if (canDeliverGround) ts += 2 + resourceWeight;
+        // SWR_GRAB_YIELD (#856/#868): what the subjugation builds and blocks.
+        if (GRAB_YIELD && canDeliverGround) ts += GRAB_YIELD_W * empireGrabYield(G, sysId);
         // GERRY STRATEGY: prioritize subjugating Rebel-loyal systems —
         // strips Rebel production AND likely sits on the hidden base
         // (Rebels favor their loyalty for placement). Heavier early when

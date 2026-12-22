@@ -33,6 +33,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // the Empire target scorer the board was captured under; the #868 staging gate
 // changes those rollouts and collapses the tie this tripwire needs to see.
 process.env.SWR_STAGING_GATE ??= '0';
+// SWR_GRAB_YIELD=0 for the same reason: the #868 land-grab yield also reprices
+// the Empire moves inside those rollouts.
+process.env.SWR_GRAB_YIELD ??= '0';
 const { register } = await import('tsx/esm/api'); register();
 const codec = await import('../src/engine/codec.ts');
 const setup = await import('../src/engine/setup.ts');
