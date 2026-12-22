@@ -264,7 +264,10 @@ export type ChoiceRequest =
   // RoE Rebel Cell — at Refresh, optionally discard 1 objective from hand to
   // gain 1 reputation (instead of playing an objective). `legal` is the
   // discardable objective-card ids; the player may also decline.
-  | { kind: 'RebelCellDiscard'; side: 'Rebel'; legal: string[]; logStart?: number }
+  /** `scorable` (#912): the one-shot objectives the Rebel could score this
+   *  Refresh if they decline, with the reputation each would give. Computed by
+   *  the engine when the choice is posted (online clients see a redacted view). */
+  | { kind: 'RebelCellDiscard'; side: 'Rebel'; legal: string[]; logStart?: number; scorable?: { id: string; rep: number }[] }
   // RoE Raid Outposts — the Imperial player places the card's 2 target markers
   // in 2 chosen remote systems. `legal` is the eligible remote system ids.
   | { kind: 'RaidOutpostsPlace'; side: 'Empire'; legal: SystemId[]; count: number; logStart?: number; resumeKind?: ImmediateResume }
@@ -2360,7 +2363,9 @@ export type GameState = {
   // objective like Major Victory gained reputation silently). Same lifecycle:
   // engine appends when a Rebel objective is scored, player dismisses one at a
   // time. `via` describes how it scored (combat / refresh / death-star-plans).
-  objectiveReports?: { objectiveId: string; reputation: number; via: string; seq?: number }[];
+  // `ackedBy` (#912, online only): the seats that have dismissed this report.
+  // Each human seat sees its own copy; it leaves the queue once all have.
+  objectiveReports?: { objectiveId: string; reputation: number; via: string; seq?: number; ackedBy?: Side[] }[];
 
   // RoE Cinematic Confrontation: Imperial leaders marked for elimination at the
   // end of the current Command phase (the last Imperial ground unit was

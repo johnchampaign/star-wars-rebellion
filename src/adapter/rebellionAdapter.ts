@@ -51,7 +51,9 @@ function dispatch(G: GameState, a: RebellionAction, actor: Side): Result {
     case 'pickRebelBase':      return phases.pickRebelBase(G, a.systemId);
     case 'setupDeployUnit':    return phases.setupDeployUnit(G, actor, a.typeId, a.systemId);
     case 'setupAutoFill':      return phases.setupAutoFill(G, actor);
-    case 'acknowledgeReport':  return phases.acknowledgeReport(G, a.reportType);
+    // #912: objective reports are acknowledged per seat (each player sees
+    // their own copy); every other kind stays first-come, as before.
+    case 'acknowledgeReport':  return phases.acknowledgeReport(G, a.reportType, a.reportType === 'objective' ? actor : undefined);
     case 'acknowledgeNotices': return phases.acknowledgeNotices(G, actor);
 
     // ---------- Assignment ----------
@@ -297,8 +299,12 @@ export const rebellionAdapter: GameAdapter<GameState, RebellionAction, Side> = {
   // (lobby report, 2026-11-25). It is safe out of turn: acknowledgeNotices(G,
   // actor) clears only the actor's own and untagged notices, and touches nothing
   // the player to move can act on.
+  //
+  // An objective report is the same (#912): it is acknowledged per seat, so
+  // dismissing your own copy touches nothing the player to move can act on.
   allowsOutOfTurn(action) {
-    return action.kind === 'acknowledgeNotices';
+    return action.kind === 'acknowledgeNotices'
+      || (action.kind === 'acknowledgeReport' && action.reportType === 'objective');
   },
 
   // Per-seat redaction (Phase 2). Strips the base location, opponent hands, all

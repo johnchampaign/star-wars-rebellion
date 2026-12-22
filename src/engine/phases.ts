@@ -931,6 +931,7 @@ export function setupAutoFill(G: GameState, side: Side): { ok: boolean; reason?:
 export function acknowledgeReport(
   G: GameState,
   reportType: 'mission' | 'combat' | 'objective' | 'refresh' | 'activation',
+  side?: Side,
 ): { ok: boolean; reason?: string } {
   const arr =
     reportType === 'mission' ? G.missionReports
@@ -939,6 +940,20 @@ export function acknowledgeReport(
     : reportType === 'activation' ? G.activationReports
     : G.refreshReports;
   if (!arr || arr.length === 0) return { ok: false, reason: `no-${reportType}-report` };
+  // #912: online, an objective report belongs to every human seat, not to
+  // whoever happens to hold the turn. The holder used to dismiss it for both,
+  // so a Rebel who scored while the Empire was to act never saw their own
+  // score. With a seat given, mark that seat's copy seen and drop the report
+  // once every human seat has.
+  if (reportType === 'objective' && side) {
+    const humans = (['Rebel', 'Empire'] as const).filter((s) => !(G.aiSides ?? []).includes(s));
+    const reports = G.objectiveReports!;
+    const r = reports.find((x) => !(x.ackedBy ?? []).includes(side));
+    if (!r) return { ok: false, reason: 'no-objective-report' };
+    r.ackedBy = [...(r.ackedBy ?? []), side];
+    if (humans.every((s) => r.ackedBy!.includes(s))) reports.splice(reports.indexOf(r), 1);
+    return { ok: true };
+  }
   arr.shift();
   return { ok: true };
 }
@@ -5878,7 +5893,9 @@ export function advanceRefreshPreSteps(G: GameState, logStart: number): boolean 
         const markerPresent = M.systemsWithTargetMarker(G, 'rebel-cell-2').length > 0;
         const discardable = hand.filter((id) => id !== 'rebel-cell-2');
         if (hand.includes('rebel-cell-2') && markerPresent && discardable.length >= 1) {
-          G.pendingChoice = { kind: 'RebelCellDiscard', side: 'Rebel', legal: discardable, logStart };
+          // #912: say which objectives declining would let the Rebel score.
+          const scorable = refreshObjectiveEligibility(G).eligible;
+          G.pendingChoice = { kind: 'RebelCellDiscard', side: 'Rebel', legal: discardable, logStart, scorable };
           log(G, { kind: 'choice-request', side: 'Rebel', payload: { kind: 'RebelCellDiscard', legal: discardable } });
           return true;
         }
@@ -6028,22 +6045,17 @@ export function resolvePlayObjectivePick(
   return { ok: true };
 }
 
-/** RR p.10: "Only one objective can be played during each Refresh Phase."
- *  Collect every eligible StartOfRefresh objective the Rebel holds whose
- *  condition is met. If exactly one, play it; if 2+, post a PlayObjective
- *  choice (returns true = paused) so the player picks which to score. */
-/** Exported for tests. */
-export function refreshPlayStartOfRefreshObjectives(G: GameState, logStart: number): boolean {
-  const hand = G.rebel.objectiveHand;
-  if (!hand || hand.length === 0) return false;
-  type Eligible = { id: string; rep: number };
-  const eligible: Eligible[] = [];
-  // Track "in-hand but condition not met" objectives so we can surface
-  // them in the log. Players who satisfy the condition LATER in the same
-  // refresh (e.g. via deploy) often report this as a bug — explaining
-  // up front saves a problem-report round-trip.
+/** Which one-shot start-of-Refresh objectives in the Rebel hand can be scored
+ *  right now (with the reputation each gives), and which are in hand with their
+ *  condition unmet. Shared by the objective step and the Rebel Cell offer
+ *  (#912), which must show what declining would let the Rebel score. */
+export function refreshObjectiveEligibility(G: GameState): {
+  eligible: { id: string; rep: number }[];
+  checkedNotMet: { id: string; name: string; rulesText?: string }[];
+} {
+  const eligible: { id: string; rep: number }[] = [];
   const checkedNotMet: { id: string; name: string; rulesText?: string }[] = [];
-  for (const id of hand) {
+  for (const id of G.rebel.objectiveHand ?? []) {
     const card = G.catalog.objectives[id];
     // Base objectives use 'StartOfRefresh'; RoE objectives use 'Refresh' for
     // the same start-of-Refresh window. Treat them as equivalent.
@@ -6057,6 +6069,22 @@ export function refreshPlayStartOfRefreshObjectives(G: GameState, logStart: numb
     }
     eligible.push({ id, rep: objectiveReputationGain(G, id) });
   }
+  return { eligible, checkedNotMet };
+}
+
+/** RR p.10: "Only one objective can be played during each Refresh Phase."
+ *  Collect every eligible StartOfRefresh objective the Rebel holds whose
+ *  condition is met. If exactly one, play it; if 2+, post a PlayObjective
+ *  choice (returns true = paused) so the player picks which to score. */
+/** Exported for tests. */
+export function refreshPlayStartOfRefreshObjectives(G: GameState, logStart: number): boolean {
+  const hand = G.rebel.objectiveHand;
+  if (!hand || hand.length === 0) return false;
+  // Track "in-hand but condition not met" objectives so we can surface
+  // them in the log. Players who satisfy the condition LATER in the same
+  // refresh (e.g. via deploy) often report this as a bug — explaining
+  // up front saves a problem-report round-trip.
+  const { eligible, checkedNotMet } = refreshObjectiveEligibility(G);
   if (checkedNotMet.length > 0) {
     log(G, { kind: 'objective-check-not-met', side: 'Rebel', payload: {
       objectives: checkedNotMet,

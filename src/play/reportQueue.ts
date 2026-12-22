@@ -55,3 +55,14 @@ export function nextReportKind(heads: ReportQueueHeads): ReportKind | null {
   candidates.sort((a, b) => (a.seq - b.seq) || (a.prio - b.prio));
   return candidates[0].kind;
 }
+
+/** #912: the objective reports this viewer still has to see. Online, each seat
+ *  dismisses its own copy (the engine records it in `ackedBy` and drops the
+ *  report once every human seat has), so a report the viewer already dismissed
+ *  must not show, or block, on their screen while the opponent reads theirs.
+ *  Single-player never sets `ackedBy`, so this is the whole queue there. */
+export function objectiveReportsFor<R extends { ackedBy?: string[] }>(
+  reports: R[] | undefined, viewer: string,
+): R[] {
+  return (reports ?? []).filter((r) => !(r.ackedBy ?? []).includes(viewer));
+}

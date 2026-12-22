@@ -35,7 +35,9 @@ function makeAct(submit: Submit, canSubmit: () => boolean) {
     // Dismissing your own notices is allowed on either side's turn (the adapter
     // marks it allowsOutOfTurn) — gating it on yourTurn swallowed the click and
     // left the notice up until the opponent moved.
-    const anyTurn = action.kind === 'acknowledgeNotices';
+    // Same for your own copy of an objective report (#912).
+    const anyTurn = action.kind === 'acknowledgeNotices'
+      || (action.kind === 'acknowledgeReport' && action.reportType === 'objective');
     if ((!anyTurn && !canSubmit()) || inFlight) return { ok: true };
     inFlight = true;
     void submit(action)

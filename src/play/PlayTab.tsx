@@ -11,7 +11,7 @@ import { stepOnce as aiStepOnce, setCommandPolicyOverride } from './randomAI';
 import { buildV2GameLog, buildOnlineGameLog, buildId } from './logFormat';
 import { buildReadableLog, type LogVisibility, type ExportChatMessage } from './logExport';
 import { stampLogFrom } from '../engine/log';
-import { nextReportKind } from './reportQueue';
+import { nextReportKind, objectiveReportsFor } from './reportQueue';
 import { DeployUndoStack, deployStepKey } from './deployUndoStack';
 import { endsDeployStep } from './deployFinalCheck';
 import { deployUndoDepth as engineDeployUndoDepth } from '../engine/phases';
@@ -1555,7 +1555,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     if (!Gn || Gn.isGameOver) return;
     const ai: Side = humanSide === 'Rebel' ? 'Empire' : 'Rebel';
     const reportsPending = (Gn.missionReports?.length ?? 0) > 0
-      || (Gn.combatReports?.length ?? 0) > 0 || (Gn.objectiveReports?.length ?? 0) > 0;
+      || (Gn.combatReports?.length ?? 0) > 0 || objectiveReportsFor(Gn.objectiveReports, humanSide).length > 0;
     const humanInControl = Gn.currentPlayer === humanSide && !aiOwesChoice(Gn, ai)
       && !reportsPending && !Gn.pendingChoice && !Gn.pendingCombat && !Gn.pendingMission;
     if (!humanInControl) return;
@@ -1582,7 +1582,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     if (!Gn || Gn.phase === 'Setup') return;
     const ai: Side = humanSide === 'Rebel' ? 'Empire' : 'Rebel';
     const reportsPending = (Gn.missionReports?.length ?? 0) > 0
-      || (Gn.combatReports?.length ?? 0) > 0 || (Gn.objectiveReports?.length ?? 0) > 0;
+      || (Gn.combatReports?.length ?? 0) > 0 || objectiveReportsFor(Gn.objectiveReports, humanSide).length > 0;
     const humanInControl = Gn.isGameOver || (Gn.currentPlayer === humanSide && !aiOwesChoice(Gn, ai)
       && !reportsPending && !Gn.pendingChoice && !Gn.pendingCombat && !Gn.pendingMission);
     if (!humanInControl) return;
@@ -2643,7 +2643,9 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
           report modal is always interactive: if clicks are suppressed because
           it's not your turn, the modal isn't shown, so it can never lock. The
           report is cleared by whoever currently holds the turn, via onAckReport
-          (server-persisted acknowledge online). */}
+          (server-persisted acknowledge online). The exception is an objective
+          report (#912): each seat dismisses its OWN copy, allowed out of turn,
+          so it shows to both players whoever is to move. */}
       {/* Event-report modals (combat / mission / objective / refresh /
           activation). Only ONE shows at a time, and it's the chronologically
           EARLIEST queued report by its seq stamp (turnLog length at queue
@@ -2655,7 +2657,8 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
           so an activation modal can never sit on top of a live combat's
           prompts — it surfaces once that combat has fully resolved. */}
       {(() => {
-        if (online && !online.yourTurn) return null;
+        // #912: out of turn, only the viewer's own objective report may show.
+        const offTurn = !!online && !online.yourTurn;
         // A REQUIRED choice is sometimes posted at the same instant a mission/
         // combat report is queued (the choice is why pendingMission/turn hasn't
         // advanced). The choice modal is rendered WITHOUT the report-gate below,
@@ -2681,9 +2684,12 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         ];
         if (oc && REPORT_DEFERRING_CHOICES.includes(oc.kind)
           && (oc as { side?: Side }).side === humanSide) return null;
+        const or = objectiveReportsFor(G.objectiveReports, humanSide)[0];
+        if (offTurn) {
+          return or ? <ObjectiveReportModal G={G} report={or} onDismiss={() => onAckReport('objective')} /> : null;
+        }
         const cr = G.combatReports?.[0];
         const mr = G.missionReports?.[0];
-        const or = G.objectiveReports?.[0];
         const rr = G.refreshReports?.[0];
         const ar = G.activationReports?.[0];
         const activationEligible = !!ar && !G.pendingMission && !G.pendingCombat && !G.pendingChoice;
@@ -4250,7 +4256,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
       {((!!G.pendingChoice && !aiOwesChoice(G, aiSide))
         || !!G.pendingCombat
         || !!(G.missionReports?.length) || !!(G.combatReports?.length)
-        || !!(G.refreshReports?.length) || !!(G.objectiveReports?.length)) && (
+        || !!(G.refreshReports?.length) || objectiveReportsFor(G.objectiveReports, humanSide).length > 0) && (
         <button
           onClick={() => setPeekBoard((p) => !p)}
           title="Temporarily hide this prompt to see the whole map, then click again to go back and choose"
@@ -15451,9 +15457,14 @@ function RebelCellDiscardModal({
   G, choice, onPick,
 }: {
   G: GameState;
-  choice: { kind: 'RebelCellDiscard'; side: Side; legal: string[] };
+  choice: { kind: 'RebelCellDiscard'; side: Side; legal: string[]; scorable?: { id: string; rep: number }[] };
   onPick: (objectiveId: string | null) => void;
 }) {
+  // #912: what declining would let the Rebel score this Refresh. Older saved
+  // choices have no list; then say nothing rather than guess.
+  const scorable = choice.scorable;
+  const repOf = new Map((scorable ?? []).map((e) => [e.id, e.rep]));
+  const names = (scorable ?? []).map((e) => `${G.catalog.objectives[e.id]?.name ?? e.id} (+${e.rep})`);
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', display: 'flex',
       alignItems: 'center', justifyContent: 'center', zIndex: 2600 }}>
@@ -15464,6 +15475,16 @@ function RebelCellDiscardModal({
           Your Rebel Cell marker still stands. <b>Instead of playing an objective this Refresh</b>,
           you may discard 1 objective card from your hand to gain 1 reputation. This is optional.
         </div>
+        {scorable && (
+          <div style={{ color: scorable.length ? '#ffd54a' : '#9a937f', fontSize: 13, marginBottom: 14, lineHeight: 1.5,
+            background: '#1d2027', border: '1px solid #3a3f4a', borderRadius: 6, padding: '8px 12px' }}>
+            {scorable.length === 0
+              ? 'None of your objectives can be scored this Refresh, so declining scores nothing.'
+              : scorable.length === 1
+                ? <>If you decline, you score <b>{names[0]}</b> instead.</>
+                : <>If you decline, you may score one of: <b>{names.join(', ')}</b>.</>}
+          </div>
+        )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
           {choice.legal.map((oid) => {
             const card = G.catalog.objectives[oid];
@@ -15471,6 +15492,11 @@ function RebelCellDiscardModal({
               <button key={oid} onClick={() => onPick(oid)} className="tab-button"
                 style={{ textAlign: 'left', borderColor: '#aed581', padding: '8px 14px' }}>
                 <b style={{ color: '#fff' }}>{card?.name ?? oid}</b>
+                {repOf.has(oid) && (
+                  <span style={{ color: '#ffd54a', fontSize: 12, marginLeft: 8 }}>
+                    ★ scorable now (+{repOf.get(oid)})
+                  </span>
+                )}
                 {card?.rulesText && (
                   <div style={{ color: '#9a937f', fontSize: 12, marginTop: 2 }}>{card.rulesText}</div>
                 )}
