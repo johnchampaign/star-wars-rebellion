@@ -12,6 +12,326 @@ an entry if the smoke suite goes RED or the baseline bench moves > ~3 points.
 
 ---
 
+## 2026-12-21: smoke RED (1 FAIL gate), consolidation bench −11.3pt, MCTS replay midpoint +11.0 (rate +1.9pt), strength gate PASS, corpus +81 (two weeks)
+
+> ### 🚩 REGRESSION FLAG
+>
+> **Two triggers fired.**
+>
+> 1. **The consolidation baseline bench fell 11.3pt**, from 30.0% to **18.7%**.
+>    The band is ~3pt. The Empire revealed the base in 67/150 games (was 82) and
+>    converted 34% of those (was 52%). The 12-14 run, which never wrote an entry,
+>    got the **same 18.7%** at `8f5ac3f`. That puts the drop between `dd93f68`
+>    (12-07) and `8f5ac3f` (12-14).
+> 2. **The planner smoke suite is still RED**, but now on **one** gate (was two).
+>    PEAK delivered **passes** at 8.2. Only the every-reveal-replay gate fails:
+>    57 of 139 positions are offenders (41.0%).
+>
+> **The other triggers did NOT fire.** The MCTS replay midpoint **rose** 11.0
+> finds. The strength gate exited **0**, and its moves were +3.0pt (Rebel) and
+> −3.0pt (Empire), inside the ~8pt allowance.
+> **No fix attempted — report only.**
+
+**This is the first entry in two weeks.** The 12-14 run stopped partway through
+its MCTS bench (seed 222, piece 5 of 10, on 12-16) and never wrote an entry. Its
+finished benches are backfilled in "Missed week" below. Deltas here are against
+**12-07** unless stated.
+
+**Code since 12-07.** Between the last benched HEAD (`dd93f68`) and this one
+(`ecb0338`), these commits are AI-relevant.
+
+Landed before 12-14 (inside the consolidation-drop window):
+
+- **a805d7e**, **f2437f2** (#837, #763): AI Empire weighs turn-1 loyalty at Star
+  Destroyer worlds, applied at assignment only (SWR_EMPIRE_LOYALTY_EARLY).
+- **36757de**, **0d52d7f** (#838): capture missions send the leader most likely
+  to win the roll.
+- **09473e8** (#890): the Empire AI saves Research and Development to answer a
+  Sabotage.
+- **11b4e6d** (#888, #889): Shield Bunker respects sabotage (a rules fix).
+
+Landed after 12-14:
+
+- **a444acb** (#539): AI Empire converges on a narrowed hidden base
+  (SWR_NARROW_CONVERGE). It is the obvious candidate for the MCTS replay rise,
+  since the 12-14 MCTS seeds were lower. It didn't move the consolidation bench,
+  which matches the 12-14 run exactly.
+
+None of these was isolated here.
+
+**Run-hygiene notes:**
+- Every bench and the strength gate ran in a **clean detached worktree at
+  `ecb0338`**, under `~/.cache`. The census reads the same worktree, so corpus
+  counts are as of that commit.
+- **The MCTS bench was split the same way as 12-07.** Each seed's ON arm ran as
+  10 pieces (every 10th position), each taking the shared heavy-job lock
+  separately under a 2-hour timeout. The split used an untracked copy of
+  `mcts-bench.mjs` in the worktree with one added position filter; nothing in
+  the repo changed.
+- **Split check:** the heuristic arm was run both whole (490 positions) and as
+  piece 0 of 10. All 49 positions in the piece matched the whole run
+  field-for-field.
+- The 30 MCTS pieces took **46.6 h of wall-clock** (12-21 10:28 → 12-23 09:06),
+  including long waits behind other sessions' jobs, and 27.6 h of compute.
+  Decisions took 3475–3597 ms each (was 3502–3711 ms).
+
+### Corpus
+
+- **2094** total log files, **+81** vs 2013 at 12-07.
+- **1234** are schemaVersion 2 (**+59**) and **860** are v1 (**+22**).
+- Human-side split: **1020** human-Rebel (+31), **1061** human-Empire (+45),
+  **13** unknown (+5).
+- **53** v2 logs have `encodedAt` on or after 12-07; **30** on or after 12-14.
+- Zero unreadable files.
+
+#### v2 finished games by AI policy — the real-player watch
+
+The win rate here is the AI's wins against the human, according to `meta.ai`.
+"Recent" means `encodedAt` on or after 12-07 (two weeks). The Δ column is
+measured against the 12-07 totals.
+
+| AI policy | config | AI side | games | AI wins | Δ vs 12-07 | recent | win reasons |
+|---|---|---|---|---|---|---|---|
+| **mcts** | planner+hunt ON (production) | Empire | 528 | **43 (8.1%)** | +1/24 | 0/20 | Rebel/reputation-time ×477, Empire/base-captured ×42, Rebel/resignation ×8, Empire/base-destroyed ×1 |
+| mcts | planner+hunt OFF | Empire | 3 | 0 | — | — | Rebel/reputation-time ×3 |
+| heuristic (fallback) | all configs | Empire | 22 | 0 | — | — | Rebel/reputation-time ×22 |
+| unrecorded policy | — | Empire | 2 | 0 | — | — | Rebel/reputation-time ×2 |
+| **mcts-rebel** | planner+hunt ON (production Rebel) | Rebel | 303 | **19 (6.3%)** | +3/30 | 3/28 | Empire/base-captured ×259, Empire/base-destroyed ×23, Rebel/reputation-time ×19, Empire/resignation ×2 |
+| depth2-eval | planner+hunt ON | Rebel | 329 | 11 (3.3%) | 0/0 | — | Empire/base-captured ×310, Empire/base-destroyed ×8, Rebel/reputation-time ×11 |
+| depth2-eval | other/unrecorded configs | Rebel | 41 | 0 | — | — | Empire/base-captured ×41 |
+| no `meta.ai` (online games) | — | — | 6 | — | +5 | 5 | see below |
+
+- **MCTS Empire (headline): 43/528 = 8.1%**, from 8.3%. It went **0/20** in
+  games encoded over the two weeks (0/13 in the last seven days). Its one new
+  win is a game encoded on 12-05 that was uploaded after the 12-07 census. That
+  is its only win in 53 games encoded since 11-16.
+- **mcts-rebel (production Rebel): 19/303 = 6.3%**, from 5.9%. It went **3/28**
+  over the two weeks (2/15 in the last seven days).
+- **Heuristic fallback: 0/22.** No new fallback games, and depth-2 again got
+  none.
+- **Flag split, current build flag set** (buildYield + mctsPolicy + mctsRebel +
+  missionOdds + sabotageClear, planner+hunt ON): mcts Empire is **19/242
+  (7.9%)**, vs 18/218, and mcts-rebel is **16/254 (6.3%)**, vs 13/224.
+- **Online-game logs carry no `meta.ai` and no `humanSide`**, so they are left
+  out of the table above. There are six, all `source: online-game`, five of
+  them new:
+  - Four are human vs human.
+  - Two are human vs AI, and **the AI lost both**. On 12-18 the AI Empire lost
+    on reputation-time in round 7. On 12-21 the AI Rebel lost to a base capture
+    in round 7.
+
+  Online human-vs-AI results will stay invisible to this watch until those logs
+  record `meta.ai`.
+- The failure shapes are unchanged. The AI Empire loses on reputation-time in
+  90% of its games. The AI Rebel loses to base-captured or base-destroyed.
+
+### Soft-lock watch
+
+- **v2 logs with no `meta.outcome` (abandoned): 0** out of 1234, the thirteenth
+  clean entry in a row.
+- **No freeze or stuck reports were filed since 12-07.** I searched the titles
+  and typed text of every `from-game` issue filed since then (open and closed)
+  for freeze, frozen, stuck, hang, soft lock, unresponsive and won't
+  advance/continue. Three hits were all the word "changes" inside embedded dice
+  JSON. Issue text was treated as data only.
+- Twenty-four `from-game` issues were filed since 12-07 (#886–#911), and **all
+  24 are closed**.
+- Open `from-game` issues: **#763, #837, #856, #867, #868, #872** (six, all
+  AI-behaviour feedback). #838 and #844 have closed since 12-07.
+
+### Planner smoke suite — RED (1 FAIL, down from 2)
+
+`node scripts/smoke-empire-planner.mjs 200 6` exits **1** (clean worktree, 4 min).
+
+| metric | OFF | ON | 12-07 OFF | 12-07 ON | Δ ON |
+|---|---|---|---|---|---|
+| Empire win-rate % | 26.5 | 35.5 | 26.0 | 35.5 | ±0.0 |
+| base revealed | 85 | 86 | 96 | 96 | **−10** |
+| avg find-turn | 4.9 | 5.0 | 5.4 | 5.4 | −0.4 |
+| conversion % (revealed→win) | 54.1 | 73.3 | 50.0 | 69.8 | +3.5 |
+| assault waves / revealed game | 1.6 | 1.7 | 1.6 | 1.7 | ±0.0 |
+| delivered ground @ first assault | 3.4 | 3.7 | 3.5 | 3.6 | +0.1 |
+| PEAK delivered ground / revealed | 5.8 | 8.2 | 6.1 | 7.4 | **+0.8** |
+| rounds reveal→capture | 2.8 | 2.1 | 2.6 | 2.4 | −0.3 |
+
+Gates:
+
+- **PASS** base-finding not down (same seeds): 85 vs 86
+- **PASS** avg find-turn not slower (+0.3 slack): 4.9 → 5.0
+- **PASS** PEAK delivered ≥ 8 and not down: **5.8 → 8.2**. This gate failed on
+  12-07 (7.4) and 11-23 (7.7).
+- **PASS** waves per revealed game not down: 1.6 → 1.7
+- **PASS** conversion not down vs holding defender: 54.1% → 73.3%
+- **PASS** reveal→capture not slower: 2.8 → 2.1 rounds
+- **PASS** Empire win-rate not down > 2pt: 26.5% → 35.5%
+- **FAIL** every reveal-replay: the set is now **490 positions (139 reveal,
+  351 hunt)**, up from 473. Using the script's predicate, **57 of 139
+  positions are offenders (41.0%)**, versus 55/133 (41.4%). By shape:
+  - **Outright captures lost by ON: 5** (was 6): `2e6369f3af1a`,
+    `4be86936b033`, `6157ee08ffb1`, `6c3ae9d32501` (new) and `6f0cdb8d3ef3`.
+    `822647cbd047` and `f73c32a0aaee` dropped off.
+  - **OFF assaults or delivers more, no capture by either: 10**:
+    - Six where ON never assaults: `0a0b9518742f`, `12ab1c2fcc9b`,
+      `353b60cb29f6`, `4bf87ede0103`, `4c934854a0fe` and `b1bd13042233` (new).
+    - Four where ON delivers less: `6e74c680fb14`, `ba9eb9a15d78`,
+      `deaadec8d43e` and `fe7fe542a5ec`.
+  - **Capture recorded with `assaults=0`: 12** (was 14), still unexplained.
+  - **Both arms stall with no assault: 30** (was 24).
+  - On the other side of the ledger, ON captures where OFF doesn't in **27**
+    reveal positions (was 19). Reveal captures total **OFF 45 vs ON 67** (was
+    50 vs 63).
+- **OPEN** hunt-replays: ON finds the base in **83/351 (23.6%)**, vs 84/340 (24.7%).
+
+**The smoke suite's reveals fell by 10–11 in both arms** (96 → 85/86) on the
+same seeds, while finds came about 0.4 turns earlier. Since it moved with the
+planner off too, the change is in shared Empire code, not the planner. It lines
+up with the consolidation bench's drop in reveals (82 → 67).
+
+### MCTS replay bench — multi-seed
+
+`node scripts/mcts-bench.mjs --replays-only --ai-seed {424242,111,222}`
+(clean worktree; ON arm run as 10 pieces per seed, see run-hygiene):
+
+| seed | heuristic OFF | MCTS ON | captures OFF → ON |
+|---|---|---|---|
+| 424242 | 84/351 | **143/351** | 90 → 167 /490 |
+| 111 | 84/351 | **138/351** | 90 → 157 /490 |
+| 222 | 84/351 | **141/351** | 90 → 165 /490 |
+
+- **The MCTS find range is 138–143/351, midpoint 140.5**, up from 122–137/340
+  (midpoint 129.5), a gain of **11.0 finds**. No flag.
+- **As a rate: 39.3–40.7% (midpoint 40.0%)**, up **1.9pt** from 38.1%. It is
+  still below 11-23's 41.8% and 11-02's 45.0%.
+- The seed spread narrowed to **5 finds**, from 15. Seed 424242, which carried
+  12-07's drop, recovered from 122 to 143.
+- The heuristic arm is **84/351 = 23.9%**, down 0.8pt: the same 84 finds on 11
+  more positions. Its captures fell from 98/473 to **90/490**.
+- **MCTS captures did not recover.** The capture midpoint is 162/490 (33.1%),
+  vs 167.5/473 (35.4%).
+- The MCTS advantage is **~1.7×** on finds (was ~1.5×) and **1.7–1.9×** on
+  captures.
+- Search cost is **63.8 rollouts/decision** for the twelfth entry running, with
+  9280–9391 decisions per seed. MCTS disagreed with the heuristic on 31–32% of
+  decisions.
+
+### Hunt profile — expert vs AI Empire
+
+`node scripts/analyze-hunt-profile.mjs`:
+
+| | Expert (human Empire) | AI Empire |
+|---|---|---|
+| games | 673 (was 643) | 555 (was 531) |
+| found base | **647/673 (96%)** | **148/555 (27%)** |
+| find turns | 1–11 (median 5, mean 4.9) | 1–11 (median 6, mean 5.4) |
+| activations onto candidates | 7404/10942 (**68%**) | 5584/9634 (**58%**) |
+| clears by occupation | 6859 | 5337 |
+| clears by probe rule-out | 5879 | 5610 |
+| occupation : probe ratio | **1.17** | **0.95** |
+| candidates remaining @ t5 / t8 | 10 / 4 | 11 / 5 |
+
+- The AI's find rate is **26.7%**, from 26.6% (7 finds in 24 new games). Its
+  occupation-to-probe ratio is unchanged at 0.95.
+- AI turn-1 finds stayed at 9, so the inflated-mean caveat still applies.
+- The expert's 68% vs the AI's 58% on candidate activations remains the
+  clearest behavioural gap.
+
+### Consolidation baseline bench — −11.3pt 🚩
+
+`node scripts/consolidation-bench.mjs 150` (43 s): Empire went from 30.0% to
+**18.7% (−11.3pt)**, far outside the ~3pt band. Other rows:
+
+- Revealed: **67/150** (was 82).
+- Converted: **23/67 (34%)**, vs 43/82 (52%).
+- Buildup: 7.1 (was 7.2).
+- Delivered: 3.3 vs Rebel 6.1 (was 3.2 vs 6.0).
+- Under-strength: 70% (was 72%).
+- Rounds from reveal to capture: 0.7 (was 1.1).
+- First base assaults observed: **60** (was 78).
+
+**Trigger fired.** Both halves of the win fell. The Empire reveals the base in
+15 fewer games and converts 18pt less of them. Staging and delivery are flat, so
+the loss is in finding the base and in what happens after a reveal, not in the
+size of the landing. The 12-14 run's identical 18.7% at `8f5ac3f` dates it to
+the 12-07 → 12-14 window. Those commits are listed at the top of this entry.
+
+### Strength gate — PASS
+
+`node scripts/ai-strength/eval-strength.mjs --games 200 --seed 1` exited **0** (18 s).
+
+- **Rebel vs random Empire: 96/100 = 96.0% [90.2, 98.4]**: PASS (tripwire 0.70)
+- **Empire vs random Rebel: 64/100 = 64.0% [54.2, 72.7]**: PASS (tripwire 0.22)
+
+| date | rebel | empire | policies |
+|---|---|---|---|
+| 2026-11-16 | 94.0% | 60.0% | heuristic/heuristic, n=200 |
+| 2026-11-23 | 97.0% | 69.0% | heuristic/heuristic, n=200 |
+| 2026-12-07 | 93.0% | 67.0% | heuristic/heuristic, n=200 |
+| 2026-12-14 | 96.0% | 65.0% | heuristic/heuristic, n=200 (backfilled) |
+| 2026-12-21 | **96.0%** | **64.0%** | heuristic/heuristic, n=200 |
+
+**Delta vs the previous run, as the script printed it (12-07): rebel +3.0pt,
+empire −3.0pt.** Against the backfilled 12-14 run it is ±0.0pt and −1.0pt.
+Neither is a drop of ~8pt.
+
+The 12-14 run's line had never been committed. It is now added to
+`benchmarks/ai-strength-history.jsonl` ahead of this one, so the script's next
+trend block will include it. This gate still benches the **heuristic** on both
+seats, not the production MCTS / mcts-rebel AI.
+
+### Missed week — 2026-12-14 (backfill, HEAD `8f5ac3f`)
+
+The run stopped on 12-16 during the MCTS bench and never wrote an entry. Its
+finished results:
+
+- **Strength gate: PASS.** Rebel 96.0% [90.2, 98.4], Empire 65.0% [55.3, 73.6].
+- **Consolidation bench: 18.7%**, with 67/150 revealed and 23/67 converted. That
+  is identical to this week, so the drop was already in.
+- **Smoke: RED on 1 gate.** PEAK delivered was 5.8 → 8.3 (PASS), revealed 85 vs
+  85, win rate 26.5% → 35.0%, and hunt-replays ON found 83/343.
+- **Hunt profile:**
+  - Expert: 633/658 found, 68% activations onto candidates.
+  - AI: 144/541 found, 58% activations onto candidates.
+- **MCTS replay:**
+  - Seed 424242: **138/343**.
+  - Seed 111: **134/343**.
+  - Seed 222: incomplete, 79/175 on 5 of 10 pieces.
+  - The midpoint of the two full seeds is 136, so most of this week's MCTS gain
+    came after 12-14, the week a444acb landed.
+  - Heuristic: 83/343 finds, 89/479 captures.
+
+### Notable
+
+**The self-play Empire lost a third of its consolidation win rate in one week,
+while the replay benches improved.** The consolidation bench fell from 30.0% to
+18.7%, and the smoke suite revealed the base in 10–11 fewer games in both arms.
+Both moved between 12-07 and 12-14, the week of the turn-1 loyalty commits
+(SWR_EMPIRE_LOYALTY_EARLY), the capture-mission leader pick, and R&D saved for
+Sabotage. On the replays of real human positions, the MCTS Empire found 11 more
+bases (40.0%) and the seed spread tightened, most of it after 12-14 when the
+narrowed-base converge (a444acb) landed. MCTS captures did not follow, so the
+extra finds are not turning into wins on the replays.
+
+**Real players: the production Empire is 0/20 over two weeks, and 1/53 since
+11-16.** The production Rebel won 3 of 28. The bench-vs-human gap persists: the
+self-play Empire wins 19–36% and the human-game MCTS Empire wins 8.1%.
+
+Standing recommendations, unchanged except the first:
+- **A human should decide whether to A/B the 12-07 → 12-14 commits against
+  `consolidation-bench.mjs 150`.** SWR_EMPIRE_LOYALTY_EARLY would go first,
+  since it is the one that shifts turn-1 Empire play. Each run is under a
+  minute.
+- A human should decide whether the every-reveal-replay smoke gate is still the
+  right bar. It stays near 41% offenders, and PEAK is now the only other gate
+  that ever failed, which it no longer does.
+- This routine should probably bench the production AIs, not only the
+  heuristic, and online-game logs should record `meta.ai`.
+- **The MCTS replay bench no longer fits this routine as written.** It took
+  46.6 h of wall-clock this week, up from 37.8 h, and the 12-14 run never
+  finished. Options are a built-in piece/resume flag in `mcts-bench.mjs`, a
+  sampled position set, or fewer seeds.
+
+---
+
 ## 2026-12-07: smoke RED (2 FAIL gates), MCTS replay midpoint −7.5 (rate −3.7pt), consolidation bench +2.0pt, strength gate PASS, corpus +61 (two weeks)
 
 > ### 🚩 REGRESSION FLAG
