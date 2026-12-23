@@ -13,6 +13,7 @@ import { buildReadableLog, type LogVisibility, type ExportChatMessage } from './
 import { stampLogFrom } from '../engine/log';
 import { nextReportKind, objectiveReportsFor } from './reportQueue';
 import { DeployUndoStack, deployStepKey } from './deployUndoStack';
+import { setupPlacedUnits, lastSetupPlacement, setupUndoTarget } from './setupUndo';
 import { endsDeployStep } from './deployFinalCheck';
 import { deployUndoDepth as engineDeployUndoDepth } from '../engine/phases';
 import { PLANNER_ENABLED, HUNT_OCCUPY_ENABLED } from './empirePlanner';
@@ -1825,7 +1826,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     // Snapshot BEFORE the fill so it can be undone — and drop the snapshot
     // again if the fill did nothing (#757: repeated presses once everything is
     // placed used to stack up undo entries that restored an identical board).
-    const snapshot = canEncode(G) ? encode(G) : null;
+    const snapshot = !online && canEncode(G) ? encode(G) : null;
     if (snapshot) setupUndoStackRef.current.push(snapshot);
     const r = phases.setupAutoFill(G, side);
     if (!r.ok && snapshot) setupUndoStackRef.current.pop();
@@ -1837,7 +1838,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     if (!G) return;
     // Snapshot BEFORE the placement so it can be undone. If the placement
     // turns out to be illegal (no state change), drop the redundant snapshot.
-    const snapshot = canEncode(G) ? encode(G) : null;
+    const snapshot = !online && canEncode(G) ? encode(G) : null;
     if (snapshot) setupUndoStackRef.current.push(snapshot);
     const r = phases.setupDeployUnit(G, side, typeId, systemId);
     if (!r.ok) {
@@ -1853,7 +1854,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   // deploy so it's itself undoable.
   const onSetupUndoUnit = (side: Side, typeId: string, systemId: string) => {
     if (!G) return;
-    const snapshot = canEncode(G) ? encode(G) : null;
+    const snapshot = !online && canEncode(G) ? encode(G) : null;
     if (snapshot) setupUndoStackRef.current.push(snapshot);
     const r = phases.setupUndoDeployUnit(G, side, typeId, systemId);
     if (!r.ok) {
@@ -1869,14 +1870,17 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   // mobile browsers reload a backgrounded tab all the time. With the stack gone
   // Undo and Reset silently did nothing (#785). Fall back to the log: pull back
   // the side's most recent setup placement that is still on the board.
+  // Online the server owns the board, so a local snapshot restore is undone by
+  // the next poll and the button did nothing (#913). Online never snapshots;
+  // it always takes the last placement back with a real move.
   const onSetupUndo = () => {
     const Gc = gameRef.current;
     if (!Gc) return;
-    const snap = setupUndoStackRef.current.pop();
+    const snap = online ? undefined : setupUndoStackRef.current.pop();
     if (snap) {
       gameRef.current = decode(snap, Gc.catalog);
     } else {
-      const last = lastSetupPlacement(Gc, setupSide(Gc));
+      const last = setupUndoTarget(Gc, setupSide(Gc));
       if (!last) return;
       phases.setupUndoDeployUnit(Gc, last.side, last.typeId, last.systemId);
     }
@@ -1894,6 +1898,23 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
     const side = setupSide(Gc);
     if (stack.length === 0 && setupPlacedUnits(Gc, side).length === 0) return;
     if (!confirmAdvisory('Reset your setup? This clears all the units you\'ve placed so far and starts your deployment over.')) return;
+    if (online) {
+      // One move per unit, sent in turn: the shim drops a submit while another
+      // is in flight, so a plain loop would take back only the first (#913).
+      // The list is fixed up front (the view only refreshes on re-render).
+      // DSUC first; its escort leaves with it, so a later escort pull-back is
+      // refused harmlessly and skipped.
+      const toPull = [...setupPlacedUnits(Gc, side)].sort((a, b) =>
+        Number(b.typeId === 'death-star-under-construction') - Number(a.typeId === 'death-star-under-construction'));
+      void (async () => {
+        for (const u of toPull) {
+          try {
+            await online.submit({ kind: 'setupUndoDeployUnit', typeId: u.typeId, systemId: u.systemId });
+          } catch { /* already gone (DSUC escort) or refused: keep going */ }
+        }
+      })();
+      return;
+    }
     if (stack.length > 0) {
       const baseline = stack[0];
       setupUndoStackRef.current = [];
@@ -2332,6 +2353,18 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
           {(G.pendingDeployment[otherSide(humanSide)]?.length ?? 0) > 0
             ? `Waiting for the ${otherSide(humanSide)} player to finish placing theirs. There is nothing to confirm; the game starts automatically when they are done.`
             : 'Setup is finishing.'}
+          {/* The Setup panel (and its Undo) is gone once your last unit is
+              down, but the placement can still be taken back until the other
+              side finishes (#736, #913). */}
+          {(G.pendingDeployment[otherSide(humanSide)]?.length ?? 0) > 0
+            && setupPlacedUnits(G, humanSide).length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <button className="tab-button" onClick={onSetupUndo}
+                title="Take back your last placement and place that unit again">
+                ↶ Undo last placement
+              </button>
+            </div>
+          )}
         </div>
       )}
       {G.phase === 'Setup' && !G.isGameOver && G.pendingDeployment
@@ -10875,39 +10908,6 @@ function RebelBasePickPanel({ G, onPick }: { G: GameState; onPick: (sysId: strin
 // ============================================================================
 // Setup Panel — choose where to deploy starting units
 // ============================================================================
-
-/** Every unit `side` currently has on the board during Setup — at this point
- *  the only units on the board are setup placements. */
-function setupPlacedUnits(G: GameState, side: Side): { typeId: string; systemId: string }[] {
-  if (G.phase !== 'Setup') return [];
-  const out: { typeId: string; systemId: string }[] = [];
-  for (const u of G.map.rebelBaseSpace.units) {
-    if (u.side === side) out.push({ typeId: u.typeId, systemId: 'rebel-base-space' });
-  }
-  for (const [sid, ss] of Object.entries(G.map.systems)) {
-    for (const u of ss.units) if (u.side === side) out.push({ typeId: u.typeId, systemId: sid });
-  }
-  return out;
-}
-
-/** The side's most recent setup placement that is still on the board, read
- *  from the log (used when the in-memory undo stack was lost to a reload). */
-function lastSetupPlacement(G: GameState, side: Side): { side: Side; typeId: string; systemId: string } | null {
-  if (G.phase !== 'Setup') return null;
-  const log = G.turnLog ?? [];
-  for (let i = log.length - 1; i >= 0; i--) {
-    const e = log[i];
-    if (e.kind !== 'setup-deploy' || e.side !== side) continue;
-    const p = e.payload as { typeId?: string; systemId?: string; unit?: string; escort?: boolean } | undefined;
-    if (!p?.typeId || !p.systemId) continue;
-    if (p.escort) continue; // came with the DSUC, and goes back with it
-    const dest = p.systemId === 'rebel-base-space' ? G.map.rebelBaseSpace : G.map.systems[p.systemId];
-    const still = dest?.units.some((u) => u.side === side
-      && (p.unit ? u.instanceId === p.unit : u.typeId === p.typeId));
-    if (still) return { side, typeId: p.typeId, systemId: p.systemId };
-  }
-  return null;
-}
 
 function SetupPanel({ G, side, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset, undoCount }: {
   G: GameState;
