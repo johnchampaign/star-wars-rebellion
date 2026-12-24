@@ -171,6 +171,23 @@ const EMPIRE_LOYALTY_EARLY: boolean = (() => {
   } catch { /* browser: no process */ }
   return true;
 })();
+/** SWR_SABOTAGE_YIELD (#867, the Rebel mirror of SWR_GRAB_YIELD): value a
+ *  Sabotage target by the units the marker stops the Empire building, not by how
+ *  many icons it has. The icon count rated every subjugated world a flat 16 and
+ *  an Imperial-loyal two-icon world 14, so on turn 1 the AI marked Rodia (one
+ *  Stormtrooper) ahead of a loyal Corellia (a Star Destroyer every build): since
+ *  2026-11-02 human Rebels marked a loyal Star Destroyer world on turn 1 in 13
+ *  of 40 games, the AI in 0 of 36.
+ *  SWR_SABOTAGE_YIELD=0 is the counterfactual; _W the weight per build-value
+ *  point, _S the durability bonus of a subjugated world. */
+const sabotageEnv = (k: string, d: number): number => {
+  try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k]; if (v) return Number(v); } catch { /* browser */ }
+  return d;
+};
+const SABOTAGE_YIELD: boolean = sabotageEnv('SWR_SABOTAGE_YIELD', 0) !== 0;
+const SABOTAGE_YIELD_W: number = sabotageEnv('SWR_SABOTAGE_YIELD_W', 2);
+const SABOTAGE_YIELD_S: number = sabotageEnv('SWR_SABOTAGE_YIELD_S', 7);
+
 /** SWR_REBEL_LOYALTY_YIELD (#840/#841, the Rebel mirror of SWR_LOYALTY_YIELD):
  *  "a mon cal in turn one is the most important troop to get for later" and
  *  "getting loyalty would prevent me from getting a sd there". The Rebel loyalty
@@ -2721,6 +2738,13 @@ export function rebelMissionTargetScore(
       s -= 50; // no production to deny
     } else if (sysState?.loyalty === 'rebel' && !sysState.subjugated) {
       s -= 50; // never sabotage our own system
+    } else if (SABOTAGE_YIELD && sysState && (sysState.subjugated || sysState.loyalty === 'imperial')) {
+      // What the marker denies: every icon of a loyal world, only the left-most
+      // of a subjugated one (plus _S, because R&D can never clean that marker).
+      const icons = (sysDef.resources ?? []).slice(0, sysState.subjugated ? 1 : undefined);
+      let y = 0;
+      for (const r of icons) y += iconBuildValue(G, 'Empire', { theater: r.type, shape: r.shape });
+      s += 6 + SABOTAGE_YIELD_W * y + (sysState.subjugated ? SABOTAGE_YIELD_S : 0);
     } else if (sysState?.subjugated) {
       // DURABILITY (Dymond Kyng, twice): R&D resolves only in systems with
       // IMPERIAL LOYALTY, so a marker on a subjugated (non-loyal) system can
