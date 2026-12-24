@@ -113,6 +113,13 @@ async function api(path, init) {
 // minute, forever, and each retry is another kill.
 const RECHECK_MS = 30 * 60_000;
 const RETRY_MS = 60_000;
+// A turn that began recently is re-checked much sooner: someone is probably
+// sitting at the board, and if the server's stamp ever fails to change on a real
+// handoff, the 30-minute skip looks like a dead game (#914). Old flags (long-
+// abandoned games) keep the 30-minute interval, so they cost no more than before.
+const FRESH_RECHECK_MS = Number(process.env.AI_FRESH_RECHECK_MS || 2 * 60_000);
+const FRESH_WINDOW_MS = 60 * 60_000;
+const recheckMs = (since) => (Date.now() - Date.parse(since) < FRESH_WINDOW_MS ? FRESH_RECHECK_MS : RECHECK_MS);
 const seen = new Map(); // gameId → { since, until, fails }
 
 // Which games have an AI seat on the clock. With the Supabase keys this is the
@@ -171,14 +178,14 @@ async function tick() {
       seedAI((hashStr(g.gameId) ^ (turn * 2654435761)) >>> 0);
       const state = codec.decode(strip(raw));
       const actor = rebellionAdapter.currentActor(state);
-      if (!actor || !state.aiSides?.includes(actor)) { settle(RECHECK_MS); continue; } // stale flag — already moved
-      if (!computeAiTurn(state)) { settle(RECHECK_MS); continue; }
+      if (!actor || !state.aiSides?.includes(actor)) { settle(recheckMs(g.since)); continue; } // stale flag — already moved
+      if (!computeAiTurn(state)) { settle(recheckMs(g.since)); continue; }
       const snapshot = prefix + codec.encode(state);
       const res = await api('/api/admin/ai-move', {
         method: 'POST', body: JSON.stringify({ gameId: g.gameId, baseTurn: turn, snapshot }),
       });
-      if (res.status === 200) { console.log(`[ai-worker] moved ${g.gameId} (${actor}) turn ${turn}→${turn + 1}`); settle(RECHECK_MS); }
-      else if (res.status === 409) { console.log(`[ai-worker] ${g.gameId} already advanced (409) — skipping`); settle(RECHECK_MS); }
+      if (res.status === 200) { console.log(`[ai-worker] moved ${g.gameId} (${actor}) turn ${turn}→${turn + 1}`); settle(recheckMs(g.since)); }
+      else if (res.status === 409) { console.log(`[ai-worker] ${g.gameId} already advanced (409) — skipping`); settle(recheckMs(g.since)); }
       else { console.warn(`[ai-worker] ai-move ${res.status} for ${g.gameId}: ${JSON.stringify(res.body).slice(0, 120)}`); settleFail(); }
     } catch (e) { console.warn(`[ai-worker] error on ${g.gameId}:`, e?.message); settleFail(); }
   }

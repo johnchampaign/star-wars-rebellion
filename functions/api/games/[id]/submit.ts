@@ -36,7 +36,9 @@ export const onRequestPost: PagesFunction<Env> = async (ctx) => {
     // reminder-sweep handoff time). The scheduled sweep sends any email.
     {
       const a = currentActorOf(result);
-      waitUntil(recordTurnTiming(deps.supabase, id, a, !!(a && result.view.aiSides?.includes(a))));
+      const aiNext = !!(a && result.view.aiSides?.includes(a));
+      // A move was made, so an AI seat on the clock is always a new turn for it (#914).
+      waitUntil(recordTurnTiming(deps.supabase, id, a, aiNext, aiNext));
     }
     // Only what this client doesn't have yet (src/online/viewDelta.ts).
     return json(trimView(result, new URL(request.url)));

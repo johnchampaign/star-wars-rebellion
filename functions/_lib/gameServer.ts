@@ -465,12 +465,18 @@ export async function recordTurnTiming(
   gameId: string,
   currentActor: Side | null,
   actorIsAi = false,
+  // Set when a move was just made and an AI seat is up next. The row can be
+  // wrong at that moment: a poll that read the board before the AI's last move
+  // may write "AI's turn" after it, so the human's next move looks like no
+  // handoff at all. Keeping the old started_at then told the AI worker it had
+  // already handled this turn, and it skipped the game for 30 minutes (#914).
+  forceRestart = false,
 ): Promise<void> {
   try {
     if (!currentActor) return; // game over / nobody on the clock
     const { data: row } = await supabase
       .from('swr_turn_notify').select('actor').eq('game_id', gameId).maybeSingle();
-    if (row && row.actor === currentActor) return; // same actor — clock already running
+    if (!forceRestart && row && row.actor === currentActor) return; // same actor — clock already running
     // New player on the clock — (re)start it from this real handoff moment. Also
     // stamp actor_is_ai so /api/admin/ai-due can find AI-due games with a single
     // indexed query instead of scanning + decoding every active game (#perf). The

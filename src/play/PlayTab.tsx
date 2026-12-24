@@ -50,6 +50,39 @@ function confirmAdvisory(message: string): boolean {
   return ok || performance.now() - t0 < 50;
 }
 
+/** Buttons for "reveal your facedown card now?". Revealing can't be taken back
+ *  (it shows the opponent a secret system) and the offer pops up at the start of
+ *  a turn, where a stray click lands on it, so Reveal asks once more (#916). The
+ *  second step puts "Go back" where "Reveal" was: a double-click can't confirm. */
+function ArmedRevealButtons({ systemName, onAnswer }: {
+  systemName: string; onAnswer: (reveal: boolean) => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const pad = { padding: '8px 14px' };
+  return (
+    <>
+      {confirming && (
+        <div style={{ color: '#ffcc88', fontSize: 13, marginBottom: 10 }}>
+          Your opponent will see {systemName} right away, and this can't be undone. Reveal it?
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        {confirming ? (
+          <>
+            <button className="tab-button active" style={pad} onClick={() => onAnswer(true)}>Yes, reveal it</button>
+            <button className="tab-button" style={pad} onClick={() => setConfirming(false)}>Go back</button>
+          </>
+        ) : (
+          <>
+            <button className="tab-button" style={pad} onClick={() => onAnswer(false)}>Not yet</button>
+            <button className="tab-button active" style={pad} onClick={() => setConfirming(true)}>Reveal…</button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
 // Context so helper components can read the current style without prop drilling.
 const UnitStyleContext = createContext<UnitImageStyle>('token');
 const useUnitStyle = () => useContext(UnitStyleContext);
@@ -3849,16 +3882,12 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
                 padding: 20, maxWidth: 460, width: '92%', maxHeight: '85dvh', overflowY: 'auto' }}>
                 <h3 style={{ color: '#ff8866', marginTop: 0 }}>{cardName} — reveal now?</h3>
                 <div style={{ color: '#aaa', fontSize: 13, marginBottom: 14 }}>{desc}</div>
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                  <button className="tab-button" style={{ padding: '8px 14px' }}
-                    onClick={() => { const r = phases.resolveArmedCardRevealOffer(G, false); if (!r.ok) alert(`Cannot resolve: ${r.reason}`); persist(); refresh(); }}>
-                    Not yet
-                  </button>
-                  <button className="tab-button active" style={{ padding: '8px 14px' }}
-                    onClick={() => { const r = phases.resolveArmedCardRevealOffer(G, true); if (!r.ok) alert(`Cannot resolve: ${r.reason}`); persist(); refresh(); }}>
-                    Reveal
-                  </button>
-                </div>
+                <ArmedRevealButtons key={`${pc.cardId}:${pc.systemId}`} systemName={sysName}
+                  onAnswer={(reveal) => {
+                    const r = phases.resolveArmedCardRevealOffer(G, reveal);
+                    if (!r.ok) alert(`Cannot resolve: ${r.reason}`);
+                    persist(); refresh();
+                  }} />
               </div>
             </div>
           );
