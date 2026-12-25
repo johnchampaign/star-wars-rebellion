@@ -127,12 +127,13 @@ console.log('[ takeover marker ]');
 
 console.log('[ dialogs ]');
 const src = readFileSync(join(ROOT, 'src/play/PlayTab.tsx'), 'utf8');
-check('report dialog hides only unfinished games against a person', /const vsPerson = !!online && \(!aiSide \|\| !!G\.aiTakeovers\?\.length\);\s+const hideSecrets = vsPerson && !G\.isGameOver;/.test(src) && /\n    vsPerson,\n/.test(src));
+check('report dialog hides only unfinished games against a person', /vsPerson: !!online && \(!aiSide \|\| !!G\.aiTakeovers\?\.length\) \};/.test(src) && /return reportSeats\(G, online\)\.vsPerson && !G\.isGameOver;/.test(src) && /const hideSecrets = reportHidesSecrets\(G, online\);/.test(src) && /\n    vsPerson,\n/.test(src));
 for (const f of ['state: !hideSecrets', 'turnLog: hideSecrets ? \\[\\]', 'pending: hideSecrets \\? null', 'includeScreenshot && !hideSecrets'.replace(/&/g, '&')]) {
   check(`payload guard: ${f.replace(/\\/g, '')}`, src.includes(f.replace(/\\/g, '')));
 }
 check('the manual GitHub link hides the state too', /if \(hideSecrets\) lines\.push/.test(src) && /else lines\.push\('', '\*\*State codec/.test(src));
 check('upload dialog offers a finished online game once', /online\?\.finished && online\.fetchFullLog && onlineUploadId && !uploadedIds\.has\(onlineUploadId\)/.test(src));
 check('the Linode serves the route', /full-log\$\/, fullLog\]/.test(readFileSync(join(ROOT, 'server/linode.ts'), 'utf8')));
+check('no screenshot is taken when it would be thrown away (#917)', /reportHidesSecrets\(g, online\) \|\| !screenshotAutoCaptureSafe\(\)\) return;/.test(src));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -89,7 +89,7 @@ const useUnitStyle = () => useContext(UnitStyleContext);
 import { createGame, resolveExpansion } from '../engine/setup';
 import * as _phases from '../engine/phases';
 import { hopelessFor } from './aiResign';
-import { RING_LABELS, leaderRingLabels, leaderRingTooltip, leaderMinorSkills, leaderMinorText } from './leaderInfo';
+import { RING_LABELS, leaderRingLabels, leaderRingTooltip, leaderMinorSkills, leaderMinorText, leaderSkillTotalsText } from './leaderInfo';
 import { RANKER_ENABLED, RANKER_FINAL } from './candidateRanker';
 import type { MoveOrder } from '../engine/phases';
 import { PROJECT_ONLY_UNIT_IDS } from '../engine/units';
@@ -612,6 +612,21 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   const [hasSaved, setHasSaved] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [reportScreenshot, setReportScreenshot] = useState<string | null>(null);
+  /** Take the bug-report screenshot in the background, after the dialog has
+   *  painted. html2canvas blocks typing while it runs (#917), so skip it where
+   *  the picture would be thrown away (an online game against a person) and on
+   *  phones, where it freezes the page. */
+  const captureReportScreenshot = () => {
+    const g = gameRef.current;
+    if (!g || reportHidesSecrets(g, online) || !screenshotAutoCaptureSafe()) return;
+    setTimeout(async () => {
+      const png = await Promise.race([
+        capturePageScreenshot(),
+        new Promise<null>((res) => setTimeout(() => res(null), 5000)),
+      ]);
+      setReportScreenshot(png);
+    }, 100);
+  };
   const [showUploadLogs, setShowUploadLogs] = useState(false);
   const [showSupply, setShowSupply] = useState(false);
   // One In A Million (#564, closing out #340/#448/#543/#544/#614): the old
@@ -2121,23 +2136,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
               // the modal still works — user can submit without screenshot.
               setReportScreenshot(null);
               setShowReport(true);
-              // Only auto-capture on desktop. On phones/tablets html2canvas
-              // blocks the main thread long enough to freeze the whole page
-              // (mobile player report: bobbi) — the report works fine without
-              // a screenshot, so skip it there.
-              if (screenshotAutoCaptureSafe()) {
-                (async () => {
-                  try {
-                    const png = await Promise.race([
-                      capturePageScreenshot(),
-                      new Promise<null>((r) => setTimeout(() => r(null), 5000)),
-                    ]);
-                    setReportScreenshot(png);
-                  } catch (e) {
-                    console.warn('[report] background screenshot failed:', e);
-                  }
-                })();
-              }
+              captureReportScreenshot();
             }}
             title="Report a bug or share feedback"
           >
@@ -4263,17 +4262,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
             // dead click.
             setReportScreenshot(null);
             setShowReport(true);
-            (async () => {
-              try {
-                const png = await Promise.race([
-                  capturePageScreenshot(),
-                  new Promise<null>((r) => setTimeout(() => r(null), 5000)),
-                ]);
-                setReportScreenshot(png);
-              } catch (e) {
-                console.warn('[report] background screenshot failed:', e);
-              }
-            })();
+            captureReportScreenshot();
           }}
         />
       )}
@@ -8584,11 +8573,13 @@ function EnlargedSector({ G, system }: { G: GameState; system: System }) {
               {rebelLeaders.length > 0 && (
                 <div style={{ color: '#aae0ff', textShadow: '0 0 4px rgba(0,0,0,0.9)' }}>
                   Rebel: {rebelLeaders.map((lid) => G.catalog.leaders[lid]?.name ?? lid).join(', ')}
+                  <div style={{ fontSize: 11, opacity: 0.85 }}>Total skill: {leaderSkillTotalsText(G, rebelLeaders)}</div>
                 </div>
               )}
               {empireLeaders.length > 0 && (
                 <div style={{ color: '#ffaaaa', textShadow: '0 0 4px rgba(0,0,0,0.9)' }}>
                   Empire: {empireLeaders.map((lid) => G.catalog.leaders[lid]?.name ?? lid).join(', ')}
+                  <div style={{ fontSize: 11, opacity: 0.85 }}>Total skill: {leaderSkillTotalsText(G, empireLeaders)}</div>
                 </div>
               )}
               {capturedHere.length > 0 && (
@@ -10492,14 +10483,16 @@ function FactionPanel({ G, side, humanSide }: { G: GameState; side: Side; humanS
               // Your own missions: full hover-preview of each card.
               ? <HandTip count={f.leadersOnMissions.length} cards={f.leadersOnMissions.map((m) => {
                   const c = G.catalog.missions[m.missionId];
-                  return { name: c?.name ?? m.missionId, image: c?.image, rulesText: c?.rulesText };
+                  const names = m.leaderIds.map((l) => G.catalog.leaders[l]?.name ?? l).join(', ');
+                  return { name: c?.name ?? m.missionId, image: c?.image, rulesText: c?.rulesText,
+                    hint: names ? `${names}: ${leaderSkillTotalsText(G, m.leaderIds)}` : undefined };
                 })} />
               // Opponent's missions are FACEDOWN per RAW (reporter MightyFaben):
               // you can see leaders are committed and how many, but not which
               // mission, until it's revealed during your turn.
               : f.leadersOnMissions.map((m) => {
                   const leaders = m.leaderIds.map((l) => G.catalog.leaders[l]?.name ?? l).join(', ');
-                  return `Facedown mission${leaders ? ` (${leaders})` : ''}`;
+                  return `Facedown mission${leaders ? ` (${leaders}: ${leaderSkillTotalsText(G, m.leaderIds)})` : ''}`;
                 }).join(' · ')
         } />
         <Row label="Action hand" value={
@@ -13216,6 +13209,29 @@ function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side;
 // Report Problem Modal
 // ============================================================================
 
+/** The seat across the table when it's the AI's; undefined when a person may
+ *  hold it. */
+function reportSeats(G: GameState, online?: { you?: Side | null }): { humanSide?: string; aiSide?: Side; vsPerson: boolean } {
+  // Read the recorded side from localStorage for a local game (same source the
+  // main game sets it from).
+  const humanSide = online ? (online.you ?? undefined) : (() => {
+    try { return localStorage.getItem(LS_HUMAN_SIDE) || undefined; } catch { return undefined; }
+  })();
+  const otherSeat: Side | undefined = humanSide === 'Rebel' ? 'Empire' : humanSide === 'Empire' ? 'Rebel' : undefined;
+  // Online the opponent may be a person.
+  const aiSide = online && otherSeat && !G.aiSides?.includes(otherSeat) ? undefined : otherSeat;
+  return { humanSide, aiSide, vsPerson: !!online && (!aiSide || !!G.aiTakeovers?.length) };
+}
+
+/** Reports are public, so an opponent could read one. In an unfinished game
+ *  against a person (even one whose seat the AI holds for now: they can come
+ *  back), leave out everything that shows this seat's secrets (a Rebel's base,
+ *  hands, face-down missions); the game id is enough to find the game on the
+ *  server. functions/api/report.ts drops them too (#865). */
+function reportHidesSecrets(G: GameState, online?: { you?: Side | null }): boolean {
+  return reportSeats(G, online).vsPerson && !G.isGameOver;
+}
+
 function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
   G: GameState;
   /** Set for an online game. The stored side and game id belong to the last
@@ -13235,24 +13251,13 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
   useEffect(() => {
     if (screenshotBase64) setIncludeScreenshot(true);
   }, [screenshotBase64]);
-  const stateCodec = canEncode(G) ? encode(G) : '(state is mid-resolution; codec not safe to capture)';
-
-  // Which side the reporter controlled (and which the AI did). This modal is a
-  // sibling component, so humanSide isn't in scope here — read the recorded
-  // value straight from localStorage (same source the main game sets it from).
-  const humanSide = online ? (online.you ?? undefined) : (() => {
-    try { return localStorage.getItem(LS_HUMAN_SIDE) || undefined; } catch { return undefined; }
-  })();
-  const otherSeat: Side | undefined = humanSide === 'Rebel' ? 'Empire' : humanSide === 'Empire' ? 'Rebel' : undefined;
-  // Online the opponent may be a person.
-  const aiSide = online && otherSeat && !G.aiSides?.includes(otherSeat) ? undefined : otherSeat;
-  // Reports are public, so an opponent could read one. In an unfinished game
-  // against a person (even one whose seat the AI holds for now: they can come
-  // back), leave out everything that shows this seat's secrets (a
-  // Rebel's base, hands, face-down missions); the game id is enough to find the
-  // game on the server. functions/api/report.ts drops them too (#865).
-  const vsPerson = !!online && (!aiSide || !!G.aiTakeovers?.length);
-  const hideSecrets = vsPerson && !G.isGameOver;
+  const [showPayload, setShowPayload] = useState(false);
+  const [showCodec, setShowCodec] = useState(false);
+  const { humanSide, aiSide, vsPerson } = reportSeats(G, online);
+  const hideSecrets = reportHidesSecrets(G, online);
+  // Encoding a long game is slow, and this dialog re-renders on every key
+  // typed, so encode only when something needs the text (#917).
+  const stateCodecText = () => (canEncode(G) ? encode(G) : '(state is mid-resolution; codec not safe to capture)');
 
   const buildReport = () => ({
     schema: 'rebellion-report-v1',
@@ -13317,6 +13322,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
     const repo = 'johnchampaign/star-wars-rebellion'; // [VERIFY] repo name
     const title = description.split('\n')[0].slice(0, 80) || 'Problem report';
     const lines: string[] = [`**What happened**`, '', description];
+    const stateCodec = hideSecrets ? '' : stateCodecText();
     if (hideSecrets) lines.push('', `Online game \`${online?.gameId ?? 'unknown'}\`, playing ${humanSide ?? 'unknown'}`);
     else lines.push('', '**State codec (paste-back snapshot):**', '```', stateCodec.slice(0, 1500), '```');
     if (!hideSecrets && stateCodec.length > 1500) lines.push('_(state truncated — full state was saved locally if dev server ran)_');
@@ -13382,6 +13388,7 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
 
   return (
     <div
+      data-html2canvas-ignore
       style={{
         position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)',
         display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
@@ -13450,27 +13457,33 @@ function ReportProblemModal({ G, online, screenshotBase64, onClose }: {
           </div>
         )}
 
-        <details style={{ marginTop: 16 }}>
+        <details style={{ marginTop: 16 }} onToggle={(e) => setShowPayload(e.currentTarget.open)}>
           <summary style={{ cursor: 'pointer', color: '#aaa', fontSize: 12 }}>
             Preview report payload {hideSecrets ? '(description and game id only)' : `(${G.turnLog.length} log entries, state codec ${canEncode(G) ? 'OK' : 'mid-effect'})`}
           </summary>
-          <pre style={{
-            background: '#0c0d10', padding: 10, marginTop: 6, borderRadius: 3,
-            fontSize: 10, color: '#cbc4b0', maxHeight: 200, overflow: 'auto',
-          }}>
-            {JSON.stringify(buildReport(), null, 2).slice(0, 4000)}
-            {JSON.stringify(buildReport()).length > 4000 && '\n...(truncated for preview)'}
-          </pre>
+          {showPayload && (
+            <pre style={{
+              background: '#0c0d10', padding: 10, marginTop: 6, borderRadius: 3,
+              fontSize: 10, color: '#cbc4b0', maxHeight: 200, overflow: 'auto',
+            }}>
+              {(() => {
+                const text = JSON.stringify(buildReport(), null, 2);
+                return text.length > 4000 ? `${text.slice(0, 4000)}\n...(truncated for preview)` : text;
+              })()}
+            </pre>
+          )}
         </details>
 
-        {!hideSecrets && <details style={{ marginTop: 8 }}>
+        {!hideSecrets && <details style={{ marginTop: 8 }} onToggle={(e) => setShowCodec(e.currentTarget.open)}>
           <summary style={{ cursor: 'pointer', color: '#aaa', fontSize: 12 }}>State codec (paste back to share)</summary>
-          <textarea
-            value={stateCodec}
-            readOnly
-            rows={4}
-            style={{ ...inputStyle, width: '100%', fontFamily: 'monospace', fontSize: 10, marginTop: 6 }}
-          />
+          {showCodec && (
+            <textarea
+              value={stateCodecText()}
+              readOnly
+              rows={4}
+              style={{ ...inputStyle, width: '100%', fontFamily: 'monospace', fontSize: 10, marginTop: 6 }}
+            />
+          )}
         </details>}
 
         {submitState.status !== 'idle' && (

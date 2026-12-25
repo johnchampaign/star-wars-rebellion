@@ -16,6 +16,7 @@
 
 import type { GameState, LeaderId, Side, SystemId } from './types';
 import { unitsAvailableInSupply } from './mechanics';
+import { PROJECT_ONLY_UNIT_IDS } from './units';
 
 export type TargetResult = {
   systemIds: SystemId[];
@@ -685,14 +686,14 @@ export function missionRevealIsPointless(
     }
     case 'demolition': {
       // Destroys queued Empire units that match this system's resource icons
-      // (theater + tier; stations never match a build icon). A no-op when nothing
+      // (theater + tier; project-only units never match an icon). A no-op when nothing
       // currently queued matches any of the system's icons.
       const def = G.catalog.systems[sysId];
       if (!def) return false;
       const queued = ([1, 2, 3] as const).flatMap((s) => G.empire.buildQueue[s] ?? []);
       return !def.resources.some((icon) => queued.some((typeId) => {
         const u = G.catalog.unitTypes[typeId];
-        return u != null && u.class !== 'station' && u.theater === icon.type && u.tier === icon.shape;
+        return u != null && !PROJECT_ONLY_UNIT_IDS.has(typeId) && u.theater === icon.type && u.tier === icon.shape;
       }));
     }
     case 'heist': {

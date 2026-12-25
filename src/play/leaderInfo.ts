@@ -45,3 +45,14 @@ export function leaderMinorText(G: GameState, leaderId: string): string {
   const minors = leaderMinorSkills(G, leaderId);
   return minors.length ? `minor ${minors.map((m) => `${m.name}:${m.value}`).join(' ')}` : '';
 }
+/** Combined skill icons of a group of leaders ("Dip 3 · Int 2 · Ops 2 · Log 1"),
+ *  the number of dice they would roll together (#917). Minor icons, which roll
+ *  green dice, follow as "+1 minor". '' for no leaders. */
+export function leaderSkillTotalsText(G: GameState, leaderIds: string[]): string {
+  if (leaderIds.length === 0) return '';
+  return ([['Dip', 'diplomacy'], ['Int', 'intel'], ['Ops', 'specOps'], ['Log', 'logistics']] as const)
+    .map(([label, skill]) => {
+      const { major, minor } = totalSkill(G, leaderIds, skill);
+      return `${label} ${major}${minor > 0 ? `+${minor} minor` : ''}`;
+    }).join(' · ');
+}

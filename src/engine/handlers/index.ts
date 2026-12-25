@@ -10,6 +10,7 @@ import { notImplemented, log, pushNotice, discreditRollNotice } from '../log';
 import { shuffle, nextInt, rollDie } from '../rng';
 import { leaderRecruitable, postDestroyedSystemCull, superlaserAftermath } from '../phases';
 import { requestChoice, registerChoice } from '../choices';
+import { PROJECT_ONLY_UNIT_IDS } from '../units';
 
 /** Resolve a combat at `sysId` initiated by `attackerSide`. Used by mission
  *  effects that spawn units and then "resolve a combat" (Ignite Rebellion,
@@ -1374,6 +1375,9 @@ const demolition: EffectHandler = (G, ctx) => {
   // any resource icon — they have no triangle/circle/square build tier and so
   // cannot "match" an icon. (The only RAW way to remove a queued Death Star is
   // to destroy its Death Star Under Construction on the board — RR p.6.)
+  // The Super Star Destroyer and Interdictor are the same (#918): the faction
+  // sheet prints a project-card icon beside them, not a blue square. Their
+  // `tier: 'square'` is only our size class.
   //
   // When several queued units match one icon, destroy the one most costly to
   // the Empire — highest build cost, else most health — so the Rebel isn't
@@ -1391,7 +1395,9 @@ const demolition: EffectHandler = (G, ctx) => {
       for (let idx = 0; idx < q.length; idx++) {
         const typeId = q[idx];
         const u = G.catalog.unitTypes[typeId];
-        if (!u || u.class === 'station') continue; // Death Star / DSUC untargetable (#370)
+        // Project-only units (Death Star, DSUC, Super Star Destroyer,
+        // Interdictor) match no icon (#370, #918).
+        if (!u || PROJECT_ONLY_UNIT_IDS.has(typeId)) continue;
         if (u.theater !== icon.type || u.tier !== icon.shape) continue;
         const score = rank(typeId);
         if (!best || score > best.score) best = { slot, idx, typeId, score };

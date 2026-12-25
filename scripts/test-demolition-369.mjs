@@ -85,5 +85,19 @@ console.log('\n[ #369 nothing matching -> nothing destroyed ]');
   check('Assault Carrier untouched', queue(G).includes('assault-carrier'));
 }
 
+console.log('\n[ #918 project-only ships (Super Star Destroyer, Interdictor) match no icon ]');
+{
+  const { missionRevealIsPointless } = await import('../src/engine/missionTargets.ts');
+  const G = createGame(data, opts(4));
+  G.empire.buildQueue[1] = ['tie-fighter'];
+  G.empire.buildQueue[2] = ['super-star-destroyer', 'interdictor'];
+  G.empire.buildQueue[3] = ['star-destroyer'];
+  fireDemolition(G, 'corellia'); // space triangle + space square
+  check('Super Star Destroyer and Interdictor survive; Star Destroyer and TIE destroyed',
+    queue(G).join(',') === 'super-star-destroyer,interdictor', queue(G).join(','));
+  check('Demolition counts as pointless when only project ships are queued',
+    missionRevealIsPointless(G, 'Rebel', 'demolition', 'corellia') === true);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

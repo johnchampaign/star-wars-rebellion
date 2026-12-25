@@ -2,8 +2,9 @@
 // lazy-import so the ~250KB rasterizer isn't bundled into the main chunk —
 // only fetched when the player clicks "Report a problem".
 //
-// We capture the document body BEFORE the report modal mounts so the
-// screenshot shows what the player was looking at, not the modal itself.
+// The report dialog is already open when this runs; it carries
+// data-html2canvas-ignore so the screenshot shows what the player was looking
+// at, not the dialog itself.
 // Returns base64 PNG without the data-URL prefix.
 /** Whether it's safe to auto-capture a page screenshot for the bug report.
  *  html2canvas does heavy SYNCHRONOUS main-thread work (it clones the DOM and
@@ -58,6 +59,13 @@ async function inlineSvgImages(doc: Document): Promise<void> {
   ]);
 }
 
+/** html2canvas doesn't know a closed <details> hides its contents: it cloned
+ *  them all (slow, #917) and drew them over whatever sits below. */
+function insideClosedDetails(el: Element): boolean {
+  const parent = el.parentElement;
+  return parent instanceof HTMLDetailsElement && !parent.open && el.tagName !== 'SUMMARY';
+}
+
 export async function capturePageScreenshot(): Promise<string | null> {
   try {
     const { default: html2canvas } = await import('html2canvas');
@@ -72,6 +80,7 @@ export async function capturePageScreenshot(): Promise<string | null> {
       logging: false,
       backgroundColor: '#15171c',
       onclone: inlineSvgImages,
+      ignoreElements: insideClosedDetails,
     });
     const dataUrl = canvas.toDataURL('image/png');
     const comma = dataUrl.indexOf(',');
