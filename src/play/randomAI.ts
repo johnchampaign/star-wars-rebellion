@@ -7333,6 +7333,59 @@ function handleGenericChoice(G: GameState): boolean {
   return phases.resolveGenericChoice(G, selection).ok;
 }
 
+/** SWR_BUILD_MIX: which side(s) weigh the units one build icon can make, instead
+ *  of taking the first on the list ('1' both, 'E' Empire, 'R' Rebel, '0' none).
+ *  List order meant the second unit was built only once the first ran out: over
+ *  727 archived RoE games the AI Empire built Assault Tanks for 2% of ground
+ *  triangles (humans 19%) and TIE Strikers for 3% of space ones (humans 26%), and
+ *  the AI Rebel X-Wings for 96% of space triangles (humans 45%). */
+const BUILD_MIX: string = (() => {
+  try {
+    const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_BUILD_MIX;
+    if (v) return v;
+  } catch { /* browser */ }
+  return '0';
+})();
+const buildMixOn = (side: Side): boolean => BUILD_MIX === '1' || BUILD_MIX === (side === 'Empire' ? 'E' : 'R');
+
+/** How good one more `typeId` is in a fight: the hits it deals times how long it
+ *  lasts, against the enemy units in its theater. A red or black die hits a unit
+ *  of its own colour on 3 of 6 faces and the other colour on 1 (the direct hit);
+ *  a green die hits anything on 2. Dice are capped per colour in each attack, so
+ *  every copy already owned makes the next one worth less. Counts only enemy
+ *  units on the map: what sits in a hidden Rebel base is not ours to know. */
+export function buildUnitValue(G: GameState, side: Side, typeId: string, owned: number): number {
+  const types = G.catalog.unitTypes;
+  const t = types[typeId];
+  if (!t) return 0;
+  const hp = { red: 0, black: 0 }, dice = { red: 0, black: 0, green: 0 };
+  const add = (e: typeof t, n: number): void => {
+    if (e.health?.color === 'red' || e.health?.color === 'black') hp[e.health.color] += n * e.health.value;
+    for (const k of ['red', 'black', 'green'] as const) dice[k] += n * (e.attack?.[k] ?? 0);
+  };
+  for (const ss of Object.values(G.map.systems)) for (const u of ss.units) {
+    const e = types[u.typeId];
+    if (e && u.side !== side && e.theater === t.theater) add(e, 1);
+  }
+  // A thin sample says little: lean on what the enemy can field in this game.
+  for (const e of Object.values(types)) {
+    if (e.side === side || e.theater !== t.theater || PROJECT_ONLY_UNIT_IDS.has(e.id)) continue;
+    if (e.set === 'rote' && G.expansion?.roeUnits !== true) continue;
+    add(e, 0.25 * (e.supplyCount ?? 0));
+  }
+  const share = (x: number, total: number): number => (total > 0 ? x / total : 0.5);
+  const redHp = share(hp.red, hp.red + hp.black);
+  const deals = (t.attack?.red ?? 0) * (1 / 6 + redHp / 3)
+    + (t.attack?.black ?? 0) * (1 / 6 + (1 - redHp) / 3)
+    + (t.attack?.green ?? 0) / 3;
+  const nDice = dice.red + dice.black + dice.green;
+  const same = t.health?.color === 'red' ? dice.red : dice.black;
+  const other = t.health?.color === 'red' ? dice.black : dice.red;
+  const takes = nDice > 0 ? (same / 2 + other / 6 + dice.green / 3) / nDice : 1 / 3;
+  return deals * (t.health?.value ?? 1) / takes / (1 + BUILD_MIX_SPREAD * owned);
+}
+const BUILD_MIX_SPREAD = 0.1;
+
 function handleBuildPick(G: GameState): boolean {
   const c = G.pendingChoice as Extract<NonNullable<GameState['pendingChoice']>, { kind: 'BuildPick' }>;
   const side = c.side;
@@ -7408,6 +7461,12 @@ function handleBuildPick(G: GameState): boolean {
     }
     else if (sdFloor && p.iconShape === 'square' && p.iconType === 'space' && ok('star-destroyer')) choice = 'star-destroyer';
     else if (atatFloor && p.iconShape === 'square' && p.iconType === 'ground' && ok('at-at')) choice = 'at-at';
+    if (!choice && buildMixOn(side)) {
+      // Structures stay out of it: they cannot move, so they are not army.
+      const army = p.legalUnitTypes.filter((t) => supplyLeft(t) > 0 && G.catalog.unitTypes[t]?.class !== 'structure');
+      const worth = new Map(army.map((t) => [t, buildUnitValue(G, side, t, countOnBoardAndQueue(t) + (consumed.get(t) ?? 0))]));
+      choice = [...army].sort((x, y) => worth.get(y)! - worth.get(x)!)[0];
+    }
     if (!choice) choice = p.legalUnitTypes.find((t) => supplyLeft(t) > 0);
     if (!choice) choice = p.legalUnitTypes[0]; // all exhausted — engine will reject; harmless
     consumed.set(choice, (consumed.get(choice) ?? 0) + 1);
