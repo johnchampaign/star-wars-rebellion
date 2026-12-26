@@ -1947,6 +1947,14 @@ function resumeMissionAfterChoice(G: GameState): void {
   const pm = G.pendingMission;
   if (!pm) return;
   if (G.pendingChoice) return; // still waiting
+  if (pm.baseHiddenAtEffect && G.rebelBaseRevealed && !G.pendingCombat) {
+    // The choice revealed the base (Oversee Project deployed ground there).
+    // Combat comes after the mission's steps, and its end discards the card and
+    // passes the turn, so stop here if one started (#920).
+    pm.baseHiddenAtEffect = undefined;
+    startBaseRevealCombat(G, pm.resolverSide);
+    if (G.pendingCombat || G.pendingChoice || G.pendingMission !== pm) return;
+  }
   discardOrReturnMission(G, pm.resolverSide, pm.missionId, pm.stage);
   G.pendingMission = undefined;
   if (!G.isGameOver) advanceCommandTurn(G);
@@ -5349,11 +5357,22 @@ function runMissionEffect(G: GameState, side: Side, missionId: string, targetSys
   // beginCombat no-ops unless both sides share a theater; while the combat
   // runs, pendingMission stays set and combat end finishes the mission, exactly
   // as for triggerCombatAt (Ignite Rebellion).
-  if (baseWasHidden && G.rebelBaseRevealed && !G.pendingChoice && !G.pendingCombat && !G.isGameOver) {
-    const base = G.rebelBaseSystemId;
-    beginCombat(G, side, base, base);
-    if (G.pendingCombat) runCombat(G);
+  if (baseWasHidden && G.pendingChoice && G.pendingMission) {
+    // Paused for a choice (Oversee Project: which queued unit?), so the base may
+    // only be revealed later. resumeMissionAfterChoice checks again (#920).
+    G.pendingMission.baseHiddenAtEffect = true;
+  } else if (baseWasHidden) {
+    startBaseRevealCombat(G, side);
   }
+}
+
+/** Start the combat a mission causes by revealing the base among Imperial
+ *  units. No-op if the base is still hidden or nothing there can fight. */
+function startBaseRevealCombat(G: GameState, side: Side): void {
+  if (!G.rebelBaseRevealed || G.pendingChoice || G.pendingCombat || G.isGameOver) return;
+  const base = G.rebelBaseSystemId;
+  beginCombat(G, side, base, base);
+  if (G.pendingCombat) runCombat(G);
 }
 
 /** RoE missions whose card text reads "If the mission fails, return this card to

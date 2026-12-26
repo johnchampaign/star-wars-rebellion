@@ -2187,6 +2187,10 @@ export type MissionResolution = {
   // (Plant Explosives, Assault). Undefined for auto-success (unopposed,
   // non-rolling) missions.
   successMargin?: number;
+  // The Rebel base was still hidden when this mission's effect paused for a
+  // choice. If it is revealed by the time the mission finishes, any combat there
+  // is resolved then (Oversee Project, Imperial Might… — #920).
+  baseHiddenAtEffect?: boolean;
   // Mid-roll stash for R2-D2 mission flip. resolveOpposition pauses here
   // when Empire just rolled and Rebel holds R2-D2; the resolver applies
   // the flip (if accepted) and continues success calc + report push.
