@@ -10490,10 +10490,17 @@ function FactionPanel({ G, side, humanSide }: { G: GameState; side: Side; humanS
               // Opponent's missions are FACEDOWN per RAW (reporter MightyFaben):
               // you can see leaders are committed and how many, but not which
               // mission, until it's revealed during your turn.
-              : f.leadersOnMissions.map((m) => {
+              : f.leadersOnMissions.map((m, i) => {
                   const leaders = m.leaderIds.map((l) => G.catalog.leaders[l]?.name ?? l).join(', ');
-                  return `Facedown mission${leaders ? ` (${leaders}: ${leaderSkillTotalsText(G, m.leaderIds)})` : ''}`;
-                }).join(' · ')
+                  // One mission per line (#921): run together, the per-mission
+                  // skill totals were hard to tell apart. Keyed by index because online
+                  // play masks every facedown mission with the same id.
+                  return (
+                    <div key={i} style={{ paddingLeft: 10, textIndent: -10 }}>
+                      {`Facedown mission${leaders ? ` (${leaders}: ${leaderSkillTotalsText(G, m.leaderIds)})` : ''}`}
+                    </div>
+                  );
+                })
         } />
         <Row label="Action hand" value={
           side === humanSide
