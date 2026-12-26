@@ -31,6 +31,11 @@ const args = (() => {
     else if (k === '--verbose' || k === '-v') out.verbose = true;
     else if (k === '--max-rounds') out.maxRounds = parseInt(a[++i], 10);
     else if (k === '--deterministic') out.deterministic = true;
+    // Play only these game numbers of the run (comma list, 1-based, as in the
+    // game-NNNN.json names). With --deterministic each game depends only on its
+    // own seed, so an arm that can only differ where something happened (a Rebel
+    // Cell marker, say) needs just those games replayed.
+    else if (k === '--only') out.only = new Set(a[++i].split(',').map(Number));
     // Keep only these log kinds in the per-game JSON (comma list). A full game
     // log is ~1 MB, mostly state snapshots; a 1200-game screen that only needs
     // a few event kinds otherwise writes over a gigabyte.
@@ -369,6 +374,7 @@ console.log(`Tournament: ${args.games} games, seed=${args.seed}, out=${args.out}
 console.log('');
 
 for (let i = 0; i < args.games; i++) {
+  if (args.only && !args.only.has(i + 1)) continue;
   const seed = args.seed * 1000 + i;
   const r = playOne(seed);
   stats.games++;

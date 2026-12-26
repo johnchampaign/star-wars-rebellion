@@ -171,6 +171,35 @@ const EMPIRE_LOYALTY_EARLY: boolean = (() => {
   } catch { /* browser: no process */ }
   return true;
 })();
+const cellEnv = (k: string, d: number): number => {
+  try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[k]; if (v) return Number(v); } catch { /* browser */ }
+  return d;
+};
+/** SWR_CELL_DISCARD (#919): the AI Rebel uses Rebel Cell. It always declined
+ *  (0 of 47 archived offers; human Rebels took 264 of 354). ON since
+ *  2026-12-26; =0 restores always declining. */
+const CELL_DISCARD: boolean = cellEnv('SWR_CELL_DISCARD', 1) !== 0;
+/** SWR_CELL_CLEAR (#919): how much the Empire values landing ground on a system
+ *  holding the Rebel Cell marker, which pays the Rebel up to 1 reputation every
+ *  Refresh (and so ends the game a round sooner) until Imperial ground with no
+ *  Rebel ground beside it removes it. AI Empires cleared 13 of 126 markers,
+ *  human Empires 58 of 98. OFF while it is measured: docs/ab-levers.md. */
+const CELL_CLEAR: number = cellEnv('SWR_CELL_CLEAR', 0);
+
+/** Which objective to burn for Rebel Cell's 1 reputation, or null to decline.
+ *  Declining lets one met objective score instead, so decline only when that
+ *  pays more than 1, or when the met card is the only one there is to burn. */
+export function rebelCellDiscardPick(G: GameState, legal: string[], scorable: { id: string; rep: number }[]): string | null {
+  if (scorable.some((o) => o.rep >= 2)) return null;
+  const burnable = legal.filter((id) => !scorable.some((o) => o.id === id));
+  const worth = (id: string): number => {
+    const p = objectiveProgress(G, id);
+    // Combat and Death Star cards have no progress count; humans keep those.
+    return (G.catalog.objectives[id]?.reputation ?? 1) * (p && p.need > 0 ? Math.min(1, p.have / p.need) : 0.75);
+  };
+  return [...burnable].sort((x, y) => worth(x) - worth(y))[0] ?? null;
+}
+
 /** SWR_REBEL_LOYALTY_YIELD (#840/#841, the Rebel mirror of SWR_LOYALTY_YIELD):
  *  "a mon cal in turn one is the most important troop to get for later" and
  *  "getting loyalty would prevent me from getting a sd there". The Rebel loyalty
@@ -4421,6 +4450,13 @@ export function bestCommandAction(G: GameState, side: Side): CommandAction[] {
     if (side === 'Empire') {
       // Existing baseline.
       if (hasEnemyUnits) ts += 4;
+      // #919: clear the Rebel Cell marker. Only ground can, so ships alone earn
+      // nothing; whether a fight there is winnable is judged below as usual.
+      if (CELL_CLEAR && sys.targetMarkers?.some((m) => m.source === 'rebel-cell-2')
+          && plannedUnits.some((u) => {
+            const t = G.catalog.unitTypes[u.typeId];
+            return t?.theater === 'ground' && t.class !== 'structure';
+          })) ts += CELL_CLEAR;
       if (eliminatedByProbe.has(sysId)) ts -= 4;
       // Spread heuristic — reward visiting untouched neutral/Rebel-loyalty
       // systems to extend Imperial control + drop a unit for subjugation.
@@ -5605,9 +5641,8 @@ function stepOnceInner(G: GameState, side: Side): boolean {
     return phases.resolveRebelCellPlace(G, best).ok;
   }
   if (G.pendingChoice && G.pendingChoice.kind === 'RebelCellDiscard' && G.pendingChoice.side === side) {
-    // AI: don't burn objectives for 1 reputation by default — decline. (A
-    // smarter policy could discard a stuck/low-value objective.)
-    return phases.resolveRebelCellDiscard(G, null).ok;
+    const pc = G.pendingChoice;
+    return phases.resolveRebelCellDiscard(G, CELL_DISCARD ? rebelCellDiscardPick(G, pc.legal, pc.scorable ?? []) : null).ok;
   }
   if (G.pendingChoice && G.pendingChoice.kind === 'MoreDangerousTheaterPick' && G.pendingChoice.side === side) {
     // AI: in cinematic combat pick the theater with the fuller DISCARD (that's
