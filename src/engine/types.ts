@@ -1,6 +1,7 @@
 // Engine state types. Distinct from src/types.ts which holds data-file shapes.
 // See docs/core-model.md for the rules-level model.
 
+import type { OwnDeckLists } from './ownDecks';
 import type {
   Side, SystemId, ResourceIcon,
   Leader as LeaderData,
@@ -2277,6 +2278,11 @@ export type GameState = {
   // can't derive rule-outs from the deck and reads this instead. Excludes the
   // base, so it's safe to send. Absent in hotseat (UI computes from the deck).
   empireProbeRuledOut?: SystemId[];
+
+  // Online-only: the viewer's OWN remaining deck cards, sorted so draw order
+  // stays secret (#922). Attached by redact.ts to that seat's view, because the
+  // decks themselves arrive masked. Absent in hotseat (UI computes it).
+  ownDeckLists?: OwnDeckLists;
 
   // Shared decks
   probeDeck: string[];

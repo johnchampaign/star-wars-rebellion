@@ -8,7 +8,8 @@
 //
 // What's secret:
 //   - Rebel base system id (until revealed) and the Setup base candidates.
-//   - Every deck's contents/order (face-down to EVERYONE, incl. its owner).
+//   - Every deck's order (face-down to EVERYONE, incl. its owner). The owner
+//     alone also gets ownDeckLists: their own remaining cards, sorted (#922).
 //   - The opponent's hands (action / mission / objective / probe).
 //   - The mission id on the opponent's assigned (face-down) missions — the
 //     committed leaders are public, the chosen mission is not.
@@ -29,6 +30,7 @@
 
 import type { GameState, FactionState } from '../engine/types';
 import type { Side, SystemId } from '../types';
+import { ownDeckLists } from '../engine/ownDecks';
 
 /** Sentinel that replaces a hidden card/system id. Distinct enough that the UI
  *  and tests can detect "this was redacted". */
@@ -254,6 +256,8 @@ export function redactStateForViewer(state: GameState, viewer: Side | null): Gam
     // from the real deck above (the hidden deck can't yield them client-side).
     probeDeck: hide(G.probeDeck),
     empireProbeRuledOut,
+    // The viewer's own remaining cards, never in draw order (#922).
+    ownDeckLists: viewer ? ownDeckLists(state, viewer) : undefined,
     // The base location, until it is revealed to all.
     rebelBaseSystemId: baseHiddenToViewer ? (HIDDEN as SystemId) : G.rebelBaseSystemId,
     // The 5 Setup base candidates are shown to the Rebel only.

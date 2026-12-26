@@ -95,6 +95,7 @@ import type { MoveOrder } from '../engine/phases';
 import { PROJECT_ONLY_UNIT_IDS } from '../engine/units';
 import * as _combat from '../engine/combat';
 import { unitsAvailableInSupply } from '../engine/mechanics';
+import { ownDeckLists, type OwnDeckLists } from '../engine/ownDecks';
 import { CombatBoardLive } from './CombatBoardLive';
 import { encode, encodeForResume, decode, canEncode } from '../engine/codec';
 import type { GameState, Side, LeaderId, ChoiceRequest } from '../engine/types';
@@ -12485,9 +12486,9 @@ function DecksPanel({ G, humanSide, onProbeHover }: { G: GameState; humanSide?: 
     { label: 'Objective deck',       count: G.rebel.objectiveDeck?.length ?? 0, color: '#aed581', subtle: objDisc ? `(${objDisc} disc.)` : (G.rebel.objectiveHand?.length ? `+${G.rebel.objectiveHand.length} in hand` : undefined), panelKey: 'objectives' },
     { label: 'Rebel mission deck',   count: G.rebel.missionDeck.length,         color: '#4fc3f7', subtle: rebelDisc ? `(${rebelDisc} disc.)` : undefined,  panelKey: 'missions:Rebel' },
     { label: 'Empire mission deck',  count: G.empire.missionDeck.length,        color: '#ff8a80', subtle: empireDisc ? `(${empireDisc} disc.)` : undefined, panelKey: 'missions:Empire' },
-    { label: 'Empire project deck',  count: G.empire.projectDeck?.length ?? 0,  color: '#ff8a80', subtle: 'projects' },
-    { label: 'Rebel action deck',    count: G.rebel.actionDeck.length,          color: '#4fc3f7', subtle: 'recruit' },
-    { label: 'Empire action deck',   count: G.empire.actionDeck.length,         color: '#ff8a80', subtle: 'recruit' },
+    { label: 'Empire project deck',  count: G.empire.projectDeck?.length ?? 0,  color: '#ff8a80', subtle: 'projects', panelKey: humanSide === 'Empire' ? 'own:projects' : undefined },
+    { label: 'Rebel action deck',    count: G.rebel.actionDeck.length,          color: '#4fc3f7', subtle: 'recruit', panelKey: humanSide === 'Rebel' ? 'own:actions' : undefined },
+    { label: 'Empire action deck',   count: G.empire.actionDeck.length,         color: '#ff8a80', subtle: 'recruit', panelKey: humanSide === 'Empire' ? 'own:actions' : undefined },
     ...tacticDecks,
   ];
 
@@ -12510,10 +12511,14 @@ function DecksPanel({ G, humanSide, onProbeHover }: { G: GameState; humanSide?: 
             d.isProbe && onProbeHover
               ? `${d.label} — hover to highlight systems ruled out by drawn probes`
               : d.panelKey?.startsWith('missions:')
-                ? `${d.label} — click to see both sides' discard piles`
+                ? d.panelKey.slice('missions:'.length) === humanSide
+                  ? `${d.label} — click to see the cards left in it and both sides' discard piles`
+                  : `${d.label} — click to see both sides' discard piles`
+                : d.panelKey?.startsWith('own:')
+                ? `${d.label} — click to see the cards left in it`
                 : d.panelKey === 'objectives'
                   ? humanSide === 'Rebel'
-                    ? `${d.label} — click to read your objective hand and the discard pile`
+                    ? `${d.label} — click to read your objective hand, the cards you haven't seen and the discard pile`
                     : `${d.label} — click to see the discard pile`
                   : d.panelKey
                     ? `${d.label} — click to see the cards and which are discarded`
@@ -12535,7 +12540,13 @@ function DecksPanel({ G, humanSide, onProbeHover }: { G: GameState; humanSide?: 
         </div>
       ))}
       {openDeck?.startsWith('missions:')
-        ? <MissionDiscardPanel G={G} focus={openDeck.slice('missions:'.length) as Side} />
+        ? <MissionDiscardPanel G={G} focus={openDeck.slice('missions:'.length) as Side} humanSide={humanSide} />
+        : openDeck?.startsWith('own:')
+          ? (
+            <div style={{ gridColumn: '1 / -1', marginTop: 6, background: '#15171c', borderRadius: 4, padding: 10 }}>
+              <OwnDeckList G={G} humanSide={humanSide} deck={openDeck.slice('own:'.length) as OwnDeckKey} />
+            </div>
+          )
         : openDeck === 'objectives'
           ? <ObjectiveDiscardPanel G={G} humanSide={humanSide} />
           : openDeck && <TacticDeckReference G={G} deckKey={openDeck} />}
@@ -12669,12 +12680,69 @@ function TacticDeckReference({ G, deckKey }: { G: GameState; deckKey: string }) 
   );
 }
 
+type OwnDeckKey = Exclude<keyof OwnDeckLists, 'side'>;
+
+/** The cards left in one of the viewer's OWN decks (#922), alphabetical so it
+ *  says nothing about draw order. Renders nothing for anyone but the owner. */
+function OwnDeckList({ G, humanSide, deck }: { G: GameState; humanSide?: Side; deck: OwnDeckKey }) {
+  if (!humanSide) return null;
+  // Online the decks arrive masked, so use the list the server attached.
+  const lists = G.ownDeckLists ?? ownDeckLists(G, humanSide);
+  const ids = lists.side === humanSide ? lists[deck] : undefined;
+  // A masked id here means the server predates the list: show nothing.
+  if (!ids || ids.some((id) => id === '__hidden__')) return null;
+  const f = humanSide === 'Rebel' ? G.rebel : G.empire;
+  const cat: Record<string, { name: string; rulesText?: string }> =
+    deck === 'actions' ? G.catalog.actions : deck === 'objectives' ? G.catalog.objectives : G.catalog.missions;
+  const counts = new Map<string, number>();
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  const rows = [...counts.entries()]
+    .map(([id, n]) => ({ id, n, name: cat[id]?.name ?? id, text: cat[id]?.rulesText,
+      stage: deck === 'objectives' ? G.catalog.objectives[id]?.stage : undefined }))
+    .sort((a, b) => (a.stage ?? 0) - (b.stage ?? 0) || a.name.localeCompare(b.name));
+  const inDeck = f.objectiveDeck?.length ?? 0;
+  const boxed = deck === 'objectives' && ids.length > inDeck;
+  const title = {
+    missions: `Left in your mission deck (${ids.length})`,
+    actions: `Left in your action deck (${ids.length})`,
+    projects: `Left in your project deck (${ids.length})`,
+    objectives: `Objectives you haven't seen (${ids.length})${boxed ? `, ${inDeck} of them in your deck` : ''}`,
+  }[deck];
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ fontSize: 11, color: deck === 'objectives' ? '#aed581' : sideColor(humanSide), marginBottom: 6 }}>
+        {title} — only you can see this
+      </div>
+      {rows.length === 0 ? (
+        <div style={{ fontSize: 11, color: '#666' }}>No cards left.</div>
+      ) : (
+        <div style={{ display: 'grid', gap: 4, maxHeight: 240, overflowY: 'auto' }}>
+          {rows.map((r) => (
+            <div key={r.id} style={{ background: '#0c0d10', borderRadius: 3, padding: '5px 8px' }}>
+              <div style={{ fontSize: 11, color: '#e8e8ea' }}>
+                {r.name}{r.n > 1 ? ` ×${r.n}` : ''}
+                {r.stage ? <span style={{ color: '#888', marginLeft: 6 }}>level {r.stage}</span> : null}
+              </div>
+              {r.text && <div style={{ fontSize: 10, color: '#9a9a9e', marginTop: 2, lineHeight: 1.35 }}>{r.text}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+      <div style={{ fontSize: 9, color: '#666', marginTop: 4, lineHeight: 1.4 }}>
+        {boxed
+          ? 'Some objectives were returned to the box at random during setup, so not all of these are in the deck.'
+          : 'Listed alphabetically, not in draw order.'}
+      </div>
+    </div>
+  );
+}
+
 /** Mission discard piles (#636), opened from either mission-deck chip. Both
  *  sides are always shown — the piles are read comparatively (what the Empire
  *  has burned vs. what Reconnaissance could pull back), and splitting them
  *  behind two separate clicks would lose that. The chip you clicked is
  *  rendered first and highlighted so the click still feels targeted. */
-function MissionDiscardPanel({ G, focus }: { G: GameState; focus: Side }) {
+function MissionDiscardPanel({ G, focus, humanSide }: { G: GameState; focus: Side; humanSide?: Side }) {
   const name = (id: string) => G.catalog.missions[id]?.name ?? id;
   const pile = (side: Side) => {
     const ids = publicMissionDiscards(G, side);
@@ -12705,6 +12773,7 @@ function MissionDiscardPanel({ G, focus }: { G: GameState; focus: Side }) {
   const order: Side[] = focus === 'Rebel' ? ['Rebel', 'Empire'] : ['Empire', 'Rebel'];
   return (
     <div style={{ gridColumn: '1 / -1', marginTop: 6, background: '#15171c', borderRadius: 4, padding: 10 }}>
+      {focus === humanSide && <OwnDeckList G={G} humanSide={humanSide} deck="missions" />}
       <div style={{ display: 'grid', gap: 6 }}>{order.map(pile)}</div>
       <div style={{ fontSize: 9, color: '#666', marginTop: 8, lineHeight: 1.4 }}>
         Discard piles are public and include cards discarded at the Refresh hand
@@ -12768,6 +12837,7 @@ function ObjectiveDiscardPanel({ G, humanSide }: { G: GameState; humanSide?: Sid
           )}
         </div>
       )}
+      <OwnDeckList G={G} humanSide={humanSide} deck="objectives" />
       <div style={{ fontSize: 11, color: '#aed581', marginBottom: 6 }}>
         Objective discards ({pile.length})
       </div>
