@@ -183,8 +183,9 @@ const CELL_DISCARD: boolean = cellEnv('SWR_CELL_DISCARD', 1) !== 0;
  *  holding the Rebel Cell marker, which pays the Rebel up to 1 reputation every
  *  Refresh (and so ends the game a round sooner) until Imperial ground with no
  *  Rebel ground beside it removes it. AI Empires cleared 13 of 126 markers,
- *  human Empires 58 of 98. OFF while it is measured: docs/ab-levers.md. */
-const CELL_CLEAR: number = cellEnv('SWR_CELL_CLEAR', 0);
+ *  human Empires 58 of 98. ON since 2026-12-26 (docs/ab-levers.md);
+ *  =0 restores ignoring the marker. */
+const CELL_CLEAR: number = cellEnv('SWR_CELL_CLEAR', 10);
 
 /** Which objective to burn for Rebel Cell's 1 reputation, or null to decline.
  *  Declining lets one met objective score instead, so decline only when that
