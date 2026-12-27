@@ -14,6 +14,7 @@ import ProbeTab from './devtabs/ProbeTab';
 import PlayTab from './play/PlayTab';
 import Lobby from './online/Lobby';
 import OnlinePlay from './online/OnlinePlay';
+import { TurnRemindersPage } from './online/TurnReminders';
 import { readOnlineInvite } from './online/gameClient';
 
 type TabId = 'play' | 'systems' | 'adjacency' | 'regions' | 'territories' | 'resources' | 'positions' | 'mask' | 'silhouette' | 'tokens' | 'tokens-rote' | 'leaders' | 'cards' | 'probe';
@@ -59,6 +60,7 @@ export default function App() {
   // An invite deep-link (?g=<gameId>&t=<token>) takes over the whole app and
   // opens straight into the online game, covering every route.
   const invite = readOnlineInvite();
+  if (invite?.remindersOnly) return <TurnRemindersPage gameId={invite.gameId} token={invite.token} />;
   if (invite) return <OnlinePlay gameId={invite.gameId} token={invite.token} />;
 
   return (

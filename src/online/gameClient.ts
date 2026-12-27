@@ -55,9 +55,10 @@ export function makeGameClient(
 
 /** Read the invite params (?g=<gameId>&t=<token>) the gameUrl deep-links carry.
  *  Returns null when the URL is not an online-game link. */
-export function readOnlineInvite(): { gameId: string; token: string } | null {
+export function readOnlineInvite(): { gameId: string; token: string; remindersOnly: boolean } | null {
   const p = new URLSearchParams(window.location.search);
   const gameId = p.get('g');
   const token = p.get('t');
-  return gameId && token ? { gameId, token } : null;
+  // &reminders=1 (from the emails): the reminder settings, without the game.
+  return gameId && token ? { gameId, token, remindersOnly: p.get('reminders') === '1' } : null;
 }

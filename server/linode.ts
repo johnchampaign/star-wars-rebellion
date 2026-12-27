@@ -23,6 +23,7 @@ import * as forfeit from '../functions/api/games/[id]/forfeit';
 import * as fullLog from '../functions/api/games/[id]/full-log';
 import * as legal from '../functions/api/games/[id]/legal';
 import * as missionSet from '../functions/api/games/[id]/mission-set';
+import * as reminders from '../functions/api/games/[id]/reminders';
 import * as report from '../functions/api/games/[id]/report';
 import * as submit from '../functions/api/games/[id]/submit';
 import * as takeover from '../functions/api/games/[id]/takeover';
@@ -43,6 +44,7 @@ const ROUTES = [
   [/^\/api\/games\/([^/]+)\/full-log$/, fullLog],
   [/^\/api\/games\/([^/]+)\/legal$/, legal],
   [/^\/api\/games\/([^/]+)\/mission-set$/, missionSet],
+  [/^\/api\/games\/([^/]+)\/reminders$/, reminders],
   [/^\/api\/games\/([^/]+)\/report$/, report],
   [/^\/api\/games\/([^/]+)\/submit$/, submit],
   [/^\/api\/games\/([^/]+)\/takeover$/, takeover],

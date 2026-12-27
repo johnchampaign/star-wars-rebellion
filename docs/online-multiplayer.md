@@ -217,6 +217,14 @@ since when, in `swr_turn_notify`, which still drives **abandonment** detection
 Identity is Supabase magic-link auth; the turn email is an `it's-your-move`
 nudge with a link back to the game.
 
+**Changing the address (#924).** `GET`/`POST /api/games/:id/reminders?t=<token>`
+shows (masked), changes or turns off (`{ email: null }`) the address of the seat
+the token opens, never the other seat's. Players reach it from **Turn emails** in
+the game, or from the link in every email (`&reminders=1`), a page that never
+loads the game, so someone getting the wrong side's emails can stop them without
+seeing that side's cards. The sweep writes only `reminder` and `resolved`, so it
+can't put an old address back.
+
 ## Secrets & deploy model
 
 Secrets are set by the **user** in the Cloudflare dashboard — Claude never

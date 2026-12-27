@@ -12,6 +12,7 @@ import {
 } from 'digital-boardgame-framework/client';
 import { subscribeSupabaseRealtime } from 'digital-boardgame-framework/client/realtime';
 import { makeGameClient } from './gameClient';
+import TurnReminders from './TurnReminders';
 import PlayTab from '../play/PlayTab';
 import type { GameState } from '../engine/types';
 import type { RebellionAction } from '../adapter/rebellionAction';
@@ -53,6 +54,7 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
   const [actErr, setActErr] = useState<string | null>(null);
   // Forfeit (#874) is two clicks: the first only arms the confirmation.
   const [confirmForfeit, setConfirmForfeit] = useState(false);
+  const [showReminders, setShowReminders] = useState(false);
   // Setup is concurrent, so the server keeps `yourTurn` true for BOTH seats
   // until setup ends (that is what keeps setup undo alive, #736). Once your own
   // forces are placed, though, "Your turn" reads as "there is still something
@@ -187,6 +189,10 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2 style={{ margin: '8px 0' }}>Online game <span style={{ color: '#8a7', fontSize: 14 }}>(preview)</span></h2>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {!gameOver && (you === 'Rebel' || you === 'Empire') && (
+            <button onClick={() => setShowReminders((v) => !v)} className="tab-button" aria-expanded={showReminders}
+              title="See, change or turn off the emails that tell you it's your turn">Turn emails</button>
+          )}
           {!gameOver && (you === 'Rebel' || you === 'Empire') && !confirmForfeit && (
             <button onClick={() => { setActErr(null); setConfirmForfeit(true); }} className="tab-button"
               title="Concede this game to your opponent">Forfeit game</button>
@@ -194,6 +200,8 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
           <button onClick={() => void refresh()} className="tab-button">Refresh</button>
         </div>
       </div>
+
+      {showReminders && !gameOver && <div style={card}><TurnReminders gameId={gameId} token={token} /></div>}
 
       {confirmForfeit && !gameOver && (
         <div style={{ ...card, borderColor: '#a55', background: '#2a1c1c' }}>

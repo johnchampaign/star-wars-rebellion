@@ -100,9 +100,10 @@ function makeNotifier(env: Env): Notifier {
 /** What the wrong recipient needs to know BEFORE clicking: the link opens that
  *  side's seat, hidden cards and all (#924 — an Empire player was getting the
  *  Rebel seat's nudges, and nothing in them said so). */
-function wrongSeatNote(side: Side): string {
-  return `<p style="color:#888;font-size:12px">Not playing the ${side} side of this game? Please don't open the link: ` +
-    `it shows that side's hidden cards. Your address was entered for the ${side} seat when the game was created.</p>`;
+function wrongSeatNote(side: Side, gameUrl: string): string {
+  return `<p style="color:#888;font-size:12px">Not playing the ${side} side of this game? Please don't open the game: ` +
+    `it shows that side's hidden cards. Your address is saved for the ${side} seat.</p>` +
+    `<p style="color:#888;font-size:12px"><a href="${gameUrl}&reminders=1">Stop or change these emails</a> (this does not open the game).</p>`;
 }
 
 /** The "your turn" nudge. `side` is the seat the link opens; the framework's
@@ -115,7 +116,7 @@ export function turnEmail(a: { gameUrl: string; turn: number; side?: Side }): { 
       `${a.side ? `, where you play the <b>${a.side}</b>` : ''} (turn ${a.turn}).</p>` +
       `<p><a href="${a.gameUrl}">Open the game</a> and take your turn.</p>` +
       `<p style="color:#888;font-size:12px">You're receiving this because someone created an async game with your email. The link above is your private seat — don't share it.</p>` +
-      (a.side ? wrongSeatNote(a.side) : ''),
+      (a.side ? wrongSeatNote(a.side, a.gameUrl) : ''),
   };
 }
 
@@ -143,7 +144,7 @@ export async function sendInviteEmail(
     `<p>It's a play-by-cloud game: take your turn whenever you like, then it's your opponent's move. ` +
     `If it becomes your turn and you've been away a while, we'll email you a nudge.</p>` +
     `<p style="color:#888;font-size:12px">The link above is your private seat — don't share it.</p>` +
-    wrongSeatNote(side);
+    wrongSeatNote(side, gameUrl);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
@@ -453,8 +454,11 @@ export async function runBoundedReminderSweep(
       return latest ? { turn: latest.turn, state: latest.state } : null;
     },
     putGameMeta: async (meta) => {
-      // Through the framework store so the row format stays canonical.
-      await store.putGameMeta(meta as Parameters<SnapshotStore['putGameMeta']>[0]);
+      // Only the two columns the sweep owns. Writing the whole row back would
+      // undo an address a player changed since listChunks read it (#924).
+      const { error } = await supabase.from('dbf_games')
+        .update({ resolved: meta.resolved, reminder: meta.reminder ?? null }).eq('game_id', meta.gameId);
+      if (error) throw new Error(error.message);
     },
     actorOf: (raw) => rebellionAdapter.currentActor(decodeSnapshot(codec, raw)),
     notifyYourTurn: async ({ email, meta, actor, turn }) => {
@@ -469,6 +473,41 @@ export async function runBoundedReminderSweep(
     },
     now: () => Date.now(),
   }, { olderThanMs: 15 * 60 * 1000, deadlineMs: 15_000, maxDecodes: 2 });
+}
+
+/** "john@example.com" → "jo•••@example.com": enough to recognise your own
+ *  address, not enough to learn someone else's. */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  return at < 1 ? '•••' : `${email.slice(0, at > 3 ? 2 : 1)}•••${email.slice(at)}`;
+}
+
+async function seatRow(env: Env, gameId: string, token: string): Promise<{ side: Side; emails: Partial<Record<Side, string>> } | null> {
+  if (!token) return null;
+  const { data, error } = await getSupabase(env).from('dbf_games').select('tokens,emails').eq('game_id', gameId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const tokens = (data?.tokens ?? {}) as Partial<Record<Side, string>>;
+  const side = (['Rebel', 'Empire'] as const).find((s) => tokens[s] === token);
+  return side ? { side, emails: (data?.emails ?? {}) as Partial<Record<Side, string>> } : null;
+}
+
+/** The turn-reminder address of the seat `token` opens, masked (#924).
+ *  null = the token opens no seat of this game. */
+export async function seatReminder(env: Env, gameId: string, token: string): Promise<{ side: Side; email: string | null } | null> {
+  const r = await seatRow(env, gameId, token);
+  return r && { side: r.side, email: r.emails[r.side] ? maskEmail(r.emails[r.side]!) : null };
+}
+
+/** Change (or, with null, turn off) that seat's reminders. The other seat's
+ *  address is left alone. */
+export async function setSeatReminder(env: Env, gameId: string, token: string, email: string | null): Promise<{ side: Side; email: string | null } | null> {
+  const r = await seatRow(env, gameId, token);
+  if (!r) return null;
+  const emails = { ...r.emails };
+  if (email) emails[r.side] = email; else delete emails[r.side];
+  const { error } = await getSupabase(env).from('dbf_games').update({ emails }).eq('game_id', gameId);
+  if (error) throw new Error(error.message);
+  return { side: r.side, email: email ? maskEmail(email) : null };
 }
 
 /** Record who is on the clock and since when, per game (table
