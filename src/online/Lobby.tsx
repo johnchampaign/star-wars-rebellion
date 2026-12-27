@@ -126,6 +126,13 @@ export default function Lobby({ onClose }: { onClose?: () => void }) {
                 onChange={(e) => setEmpireEmail(e.target.value)} style={emailInput} />
             </label>
           )}
+          {!aiSide && (rebelEmail.trim() || empireEmail.trim()) && (
+            <div style={{ color: '#e0b84f', fontSize: 12, marginTop: 6, lineHeight: 1.4 }}>
+              {rebelEmail.trim().toLowerCase() === empireEmail.trim().toLowerCase()
+                ? 'Both sides have the same address, so that person will be sent both private links and can see both hands.'
+                : 'Check each address is next to the side that person will play. Its emails open that side’s hidden cards.'}
+            </div>
+          )}
         </div>
       )}
 

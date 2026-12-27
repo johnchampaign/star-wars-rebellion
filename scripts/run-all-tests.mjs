@@ -10,6 +10,7 @@
 //
 // Run: npm test            (all)
 //      npm test -- --list  (just show what would run)
+//      npm test -- --shard=1/3  (every 3rd file; run 1/3, 2/3 and 3/3 side by side)
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,9 +20,14 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP = new Set(['test-ai-worker-admin.mjs']); // hits the live admin API
 const TIMEOUT_MS = 180_000;
 
+const shard = process.argv.map((a) => a.match(/^--shard=(\d+)\/(\d+)$/)).find(Boolean);
+const [shardI, shardN] = shard ? [Number(shard[1]), Number(shard[2])] : [1, 1];
+if (shardI < 1 || shardI > shardN) { console.error('--shard=i/n needs 1 <= i <= n'); process.exit(2); }
+
 const files = readdirSync(join(ROOT, 'scripts'))
   .filter((f) => /^test-.*\.mjs$/.test(f) && !SKIP.has(f))
-  .sort();
+  .sort()
+  .filter((_, i) => i % shardN === shardI - 1);
 
 if (process.argv.includes('--list')) {
   for (const f of files) console.log(f);

@@ -92,12 +92,31 @@ function makeNotifier(env: Env): Notifier {
   return new ResendNotifier({
     apiKey: env.RESEND_API_KEY,
     from: env.RESEND_FROM,
-    subject: () => "It's your turn — Star Wars: Rebellion",
-    htmlBody: (a) =>
-      `<p>Your move is ready in your game of <b>Star Wars: Rebellion</b> (turn ${a.turn}).</p>` +
-      `<p><a href="${a.gameUrl}">Open the game</a> and take your turn.</p>` +
-      `<p style="color:#888;font-size:12px">You're receiving this because someone created an async game with your email. The link above is your private seat — don't share it.</p>`,
+    subject: (a) => turnEmail(a).subject,
+    htmlBody: (a) => turnEmail(a).html,
   });
+}
+
+/** What the wrong recipient needs to know BEFORE clicking: the link opens that
+ *  side's seat, hidden cards and all (#924 — an Empire player was getting the
+ *  Rebel seat's nudges, and nothing in them said so). */
+function wrongSeatNote(side: Side): string {
+  return `<p style="color:#888;font-size:12px">Not playing the ${side} side of this game? Please don't open the link: ` +
+    `it shows that side's hidden cards. Your address was entered for the ${side} seat when the game was created.</p>`;
+}
+
+/** The "your turn" nudge. `side` is the seat the link opens; the framework's
+ *  notifier type doesn't know about it, so it is optional here. */
+export function turnEmail(a: { gameUrl: string; turn: number; side?: Side }): { subject: string; html: string } {
+  return {
+    subject: `It's your turn${a.side ? ` as the ${a.side}` : ''} — Star Wars: Rebellion`,
+    html:
+      `<p>Your move is ready in your game of <b>Star Wars: Rebellion</b>` +
+      `${a.side ? `, where you play the <b>${a.side}</b>` : ''} (turn ${a.turn}).</p>` +
+      `<p><a href="${a.gameUrl}">Open the game</a> and take your turn.</p>` +
+      `<p style="color:#888;font-size:12px">You're receiving this because someone created an async game with your email. The link above is your private seat — don't share it.</p>` +
+      (a.side ? wrongSeatNote(a.side) : ''),
+  };
 }
 
 /** Invite email, sent once at game creation to each seat that has an email on
@@ -123,7 +142,8 @@ export async function sendInviteEmail(
     `<p><a href="${gameUrl}">Open your game</a> and take your first turn.</p>` +
     `<p>It's a play-by-cloud game: take your turn whenever you like, then it's your opponent's move. ` +
     `If it becomes your turn and you've been away a while, we'll email you a nudge.</p>` +
-    `<p style="color:#888;font-size:12px">The link above is your private seat — don't share it.</p>`;
+    `<p style="color:#888;font-size:12px">The link above is your private seat — don't share it.</p>` +
+    wrongSeatNote(side);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
@@ -441,10 +461,11 @@ export async function runBoundedReminderSweep(
       // Same link the framework sweep would mint: the game with the ACTOR's
       // seat token, so the click lands them in their own seat.
       const token = meta.tokens?.[actor] ?? '';
-      await notifier.notifyYourTurn({
-        email, gameId: meta.gameId, turn,
+      const args = {
+        email, gameId: meta.gameId, turn, side: actor, // `side` is read by turnEmail
         gameUrl: `${base}/?g=${encodeURIComponent(meta.gameId)}&t=${encodeURIComponent(token)}`,
-      });
+      };
+      await notifier.notifyYourTurn(args);
     },
     now: () => Date.now(),
   }, { olderThanMs: 15 * 60 * 1000, deadlineMs: 15_000, maxDecodes: 2 });

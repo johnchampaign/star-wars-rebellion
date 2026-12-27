@@ -14538,6 +14538,11 @@ function AssignSecondLeaderModal({ G, choice, onPick }: {
 }) {
   const color = sideColor(choice.side);
   const mission = G.catalog.missions[choice.missionId];
+  // Picking only highlights; a separate button commits. This opens right where
+  // the project list was, so one stray or doubled click used to assign a second
+  // leader without the player noticing (#923).
+  const [picked, setPicked] = useState<string | null>(null);
+  const nameOf = (lid: string) => G.catalog.leaders[lid]?.name ?? lid;
   return (
     <div style={{
       position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.78)',
@@ -14550,23 +14555,28 @@ function AssignSecondLeaderModal({ G, choice, onPick }: {
       }}>
         <h3 style={{ color, marginTop: 0 }}>{choice.cardName} — assign a second leader?</h3>
         <div style={{ color: '#aaa', fontSize: 13, marginBottom: 10 }}>
-          Because this was used during the Assignment phase, you may assign one more
-          leader to <b>{mission?.name ?? choice.missionId}</b> (the 2-leader limit), or
-          decline to keep them free.
+          <b>{nameOf(choice.placedLeaderId)}</b> is already assigned to{' '}
+          <b>{mission?.name ?? choice.missionId}</b>. Because this was used during the
+          Assignment phase, you may add one more leader (the 2-leader limit). This is optional.
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {choice.candidates.map((lid) => {
-            const ldr = G.catalog.leaders[lid];
             return (
-              <button key={lid} className="tab-button" onClick={() => onPick(lid)}
+              <button key={lid} className={`tab-button ${picked === lid ? 'active' : ''}`}
+                aria-pressed={picked === lid}
+                onClick={() => setPicked((p) => (p === lid ? null : lid))}
                 style={{ textAlign: 'left', padding: '8px 10px' }}>
-                {ldr?.name ?? lid}
+                {nameOf(lid)}
               </button>
             );
           })}
         </div>
-        <div style={{ marginTop: 12, display: 'flex', justifyContent: 'flex-end' }}>
-          <button className="tab-button" onClick={() => onPick(null)}>Decline (keep leaders free)</button>
+        <div style={{ marginTop: 12, display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <button className="tab-button" onClick={() => onPick(null)}>No second leader</button>
+          <button className="tab-button active" disabled={!picked}
+            onClick={() => { if (picked) onPick(picked); }}>
+            {picked ? `Add ${nameOf(picked)}` : 'Add second leader'}
+          </button>
         </div>
       </div>
     </div>
