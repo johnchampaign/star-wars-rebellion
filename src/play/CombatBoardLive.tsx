@@ -230,7 +230,9 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
     pc?.kind === 'CinematicReroll'       ? pc.side :
     pc?.kind === 'CinematicHeal'         ? pc.side :
     pc?.kind === 'CinematicDeferredHeal' ? pc.side :
-    pc?.kind === 'RetreatDecision'       ? pc.side : null;
+    pc?.kind === 'RetreatDecision'       ? pc.side :
+    // Online, the opponent's decision arrives without its contents (redact.ts).
+    pc?.kind === 'OpponentChoice'        ? pc.side : null;
   const isHumanDecision = decisionSide === humanSide;
   // Online, the opponent is a remote human (or a SERVER-driven AI seat) — either
   // way the client doesn't run the AI, so the "resume AI" affordance is
@@ -673,7 +675,7 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
         )}
         {online && waitingForOpponent && (
           <div style={{ color: '#e0b84f', fontStyle: 'italic' }}>
-            Waiting for {decisionSide} to resolve their combat decision…
+            Waiting for the {decisionSide} player to {pc?.kind === 'OpponentChoice' ? pc.waitingFor : 'make a battle decision'}…
           </div>
         )}
         {pc?.kind === 'CombatAttackerTactics' && isHumanDecision && (
@@ -1266,9 +1268,9 @@ function DicePanel({ dice, prevented, side, humanSide }: {
       <div style={{ fontSize: 10, color, fontWeight: 700 }}>
         {isYou ? `YOUR roll (${side})` : `${side}'s roll`}
       </div>
-      <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', justifyContent: 'center', maxWidth: 220 }}>
-        {dice.map((d, i) => <Die key={i} d={d} />)}
-        {gone.map((d, i) => <Die key={`p${i}`} d={d} prevented />)}
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', justifyContent: 'center', maxWidth: 260 }}>
+        {dice.map((d, i) => <LabelledDie key={i} d={d} />)}
+        {gone.map((d, i) => <LabelledDie key={`p${i}`} d={d} prevented />)}
       </div>
       <div style={{ fontSize: 10, color: '#cbd2da' }}>
         {parts.length ? parts.join(' · ') : 'no results'}
@@ -1298,19 +1300,42 @@ function dieColor(color: DieResult['color']): string {
   }
 }
 
+const FACE_NAME: Record<DieResult['face'], string> = {
+  hit: 'hit', 'direct-hit': 'direct', special: 'special', blank: 'miss',
+};
+const FACE_COLOR: Record<DieResult['face'], string> = {
+  hit: '#fff', 'direct-hit': '#ffb050', special: '#7fd8ff', blank: '#777',
+};
+
+/** A die with its result spelled out underneath (#927: the symbols alone didn't
+ *  tell a direct hit from a special). */
+function LabelledDie({ d, prevented }: { d: DieResult; prevented?: boolean }) {
+  return (
+    <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', minWidth: 34, gap: 1 }}>
+      <Die d={d} prevented={prevented} />
+      <span style={{
+        fontSize: 10, lineHeight: 1.1, color: FACE_COLOR[d.face],
+        textDecoration: prevented ? 'line-through' : undefined,
+      }}>{FACE_NAME[d.face]}</span>
+    </span>
+  );
+}
+
 function Die({ d, prevented }: { d: DieResult; prevented?: boolean }) {
   const bg = dieColor(d.color);
   const face =
     d.face === 'hit' ? '✓' :
     d.face === 'direct-hit' ? '✶' :
     d.face === 'special' ? '◈' : '·';
-  const faceColor = d.face === 'blank' ? '#555' : '#fff';
+  const faceColor = FACE_COLOR[d.face];
   return (
     <div
       title={prevented ? `${d.color} ${d.face} — PREVENTED by opponent's tactic card` : `${d.color} ${d.face}`}
       style={{
         position: 'relative',
-        width: 22, height: 22, background: bg, border: '1px solid #000', borderRadius: 3,
+        width: 22, height: 22, background: bg, borderRadius: 3,
+        // A black die on the dark board needs an outline to be seen as a die.
+        border: `1px solid ${d.color === 'black' ? '#8a8f99' : '#000'}`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         fontSize: 14, fontWeight: 700, color: faceColor,
         opacity: prevented ? 0.4 : 1,
@@ -1433,7 +1458,7 @@ function AttackerTacticsPanel({ G, choice, onPersist }: {
                     opacity: can || on ? 1 : 0.45,
                   }}
                 >
-                  <Die d={d} />
+                  <LabelledDie d={d} />
                 </button>
               );
             })}
@@ -1474,7 +1499,9 @@ function AttackerTacticsPanel({ G, choice, onPersist }: {
               : 'No playable tactic cards in hand.'}
           </span>
         )}
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+        {/* On its own row at the left, where every other battle step has its
+            buttons, instead of the far right of the screen (#927). */}
+        <div style={{ flexBasis: '100%', display: 'flex', gap: 6 }}>
           <button onClick={() => { setUseCF(false); setCfDice([]); setUseNE(false); setPicked(new Set<number>()); submit(true); }}
             style={btn('#2a2c33')}>Skip</button>
           <button onClick={() => submit()} style={btn(SIDE_COLOR[choice.side])}>Apply</button>
@@ -1662,7 +1689,9 @@ function DefenderTacticsPanel({ G, choice, onPersist }: {
               : 'No defensive cards in hand.'}
           </span>
         )}
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+        {/* On its own row at the left, where every other battle step has its
+            buttons, instead of the far right of the screen (#927). */}
+        <div style={{ flexBasis: '100%', display: 'flex', gap: 6 }}>
           <button onClick={() => submit([], [])} style={btn(SIDE_COLOR[choice.side])}>
             Take all {choice.incomingHits}
           </button>
@@ -1793,7 +1822,7 @@ function AssignDamagePanel({ G, choice, c, assignments, selectedHitIdx, setSelec
                 boxShadow: isSelected ? '0 0 6px #ffd54a' : undefined,
               }}
             >
-              <Die d={{ color: (h.color ?? 'black') as DieResult['color'], face: h.face }} />
+              <LabelledDie d={{ color: (h.color ?? 'black') as DieResult['color'], face: h.face }} />
               {srcLabel && (
                 <span style={{ fontSize: 9, color: '#cbc4b0', fontWeight: 700 }}>{srcLabel}</span>
               )}
@@ -1833,7 +1862,8 @@ function AssignDamagePanel({ G, choice, c, assignments, selectedHitIdx, setSelec
 
 function btn(bg: string): React.CSSProperties {
   return {
-    padding: '6px 14px', background: bg, color: '#000',
+    // The dark grey (Skip, −/+, disabled) needs light text to be readable.
+    padding: '6px 14px', background: bg, color: bg === '#2a2c33' ? '#e8e8ea' : '#000',
     border: 'none', borderRadius: 3, cursor: 'pointer', fontWeight: 600, fontSize: 12,
   };
 }
@@ -1919,7 +1949,7 @@ function OneInAMillionPanel({ G, choice, onPersist }: {
                   display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', fontSize: 12,
                 }}>?</div>
               ) : (
-                <Die d={{ color: choice.colors[i], face: face as DieFace }} />
+                <LabelledDie d={{ color: choice.colors[i], face: face as DieFace }} />
               )}
               <span style={{ color: '#888' }}>→</span>
               <select value={overridden ?? ''} onChange={(e) => setFace(i, e.target.value || null)}
@@ -1996,7 +2026,7 @@ function R2D2FlipPanel({ G, choice, c, onPersist }: {
               }}
               title={`Flip this ${d.color} ${d.face} die to blank`}
             >
-              <Die d={d} />
+              <LabelledDie d={d} />
               <span style={{ fontSize: 11, color: '#aae0ff' }}>→ ▢ blank</span>
             </button>
           );
@@ -2138,7 +2168,7 @@ function SpecialDieSpendPanel({ G, choice, onPersist }: {
             </div>
           )}
         </div>
-        <div style={{ marginLeft: 'auto' }}>
+        <div style={{ flexBasis: '100%' }}>
           <button onClick={submit} disabled={spent > max} style={btn(SIDE_COLOR[choice.side])}>
             {spent === 0 ? 'Continue (use no ◈)' : `Apply (${spent} ◈)`}
           </button>
@@ -2719,7 +2749,7 @@ function CinematicRerollPanel({ G, choice, onPersist }: {
             <button key={i} onClick={() => toggle(i)} title={`${choice.colors[i]} ${f}`}
               style={{ ...btn(on ? '#ffd54a' : '#777'), padding: 4,
                 outline: on ? '2px solid #ffd54a' : 'none' }}>
-              <Die d={{ color: choice.colors[i], face: f as DieFace }} />
+              <LabelledDie d={{ color: choice.colors[i], face: f as DieFace }} />
             </button>
           );
         })}

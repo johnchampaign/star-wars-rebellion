@@ -103,6 +103,8 @@ import type { RebellionAction } from '../adapter/rebellionAction';
 import { makeOnlinePhases, makeOnlineCombat } from '../online/onlineEngine';
 import type { System, MaskRect, ExpansionConfig } from '../types';
 import { lastOpponentCues, type OpponentCue, type OpponentCueRun } from './opponentCues';
+import { CueLabelLayout } from './cueLabelLayout';
+import { waitingFor } from '../adapter/waitingFor';
 
 // Active engine handles. Module-level so PlayTab AND its module-scope
 // sub-components/helpers all call the same `phases.*`/`combat.*`. The PlayTab
@@ -2023,6 +2025,17 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
             // Online setup is concurrent (both seats place at once), so naming
             // one side's "turn" contradicted the "Your turn" banner (#789).
             <span style={{ fontWeight: 600 }}>both sides deploy</span>
+          ) : online && !G.isGameOver && G.pendingChoice ? (
+            // Whose decision the game is on, which is often not the side whose
+            // turn it is: after both players pass, "Empire's turn" stayed up
+            // while the Rebel resolved Rapid Mobilization (#928).
+            online.yourTurn
+              ? <span style={{ color: sideColor(humanSide), fontWeight: 600 }}>your decision</span>
+              : (
+                <span style={{ color: sideColor(aiSide), fontWeight: 600 }}>
+                  waiting for {aiSide} to {G.pendingChoice.kind === 'OpponentChoice' ? G.pendingChoice.waitingFor : waitingFor(G, aiSide)}
+                </span>
+              )
           ) : (
             <span style={{ color: sideColor(G.currentPlayer), fontWeight: 600 }}>
               {G.currentPlayer}'s turn
@@ -9260,7 +9273,7 @@ function CueAutoShowToggle() {
   );
 }
 
-function OpponentCuePanel({ run, shown, step, onShow, onHide, onStep }: {
+function OpponentCuePanel({ G, run, shown, step, onShow, onHide, onStep }: {
   G: GameState; run: OpponentCueRun; shown: boolean; step: number | null;
   onShow: () => void; onHide: () => void; onStep: (s: number | null) => void;
 }) {
@@ -9318,6 +9331,17 @@ function OpponentCuePanel({ run, shown, step, onShow, onHide, onStep }: {
                 {c.details.map((d, k) => <li key={k}>{d}</li>)}
               </ul>
             ))}
+          {/* What the card says, printed rather than on hover so it can be read
+              on a phone too (#925). */}
+          {c.cardIds.map((id) => {
+            const card = G.catalog.actions[id];
+            return card?.rulesText ? (
+              <div key={id} style={{ margin: '1px 0 2px 14px', color: '#cbc4b0' }}>
+                <CardArtHover name={card.name} image={card.image} rulesText={card.rulesText}
+                  style={{ color: '#ffd54a', textDecoration: 'underline dotted' }} />: {card.rulesText}
+              </div>
+            ) : null;
+          })}
         </div>
       ))}
     </div>
@@ -9364,13 +9388,19 @@ function CueOverlay({ G, cues, systems, masks, numberFrom, boardScale }: {
     const height = rows * CLUSTER_ICON + (rows - 1) * 2;
     return y - MARKER_R - 14 - height / 2 - 7;
   };
-  const stack = new Map<string, number>(); // labels already drawn at a system
-  const label = (key: string, x: number, base: number, text: string, fill: string, k: number) => (
-    <text key={key} x={x} y={Math.max(12, base - k * 14)} textAnchor="middle"
-      style={{ fill, fontSize: 12, fontWeight: 700, stroke: '#000', strokeWidth: 3, paintOrder: 'stroke' }}>
-      {text}
-    </text>
-  );
+  // Labels keep clear of each other, whichever system or arrow they belong to (#926).
+  const layout = new CueLabelLayout(DISPLAY_W, DISPLAY_H);
+  // Below the planet the printed name banner comes first.
+  const LABEL_BELOW = MARKER_R + 36;
+  const label = (key: string, x: number, base: number, below: number, text: string, fill: string, size = 12) => {
+    const at = layout.place(x, base, below, text, size);
+    return (
+      <text key={key} x={at.x} y={at.y} textAnchor="middle"
+        style={{ fill, fontSize: size, fontWeight: 700, stroke: '#000', strokeWidth: 3, paintOrder: 'stroke' }}>
+        {text}
+      </text>
+    );
+  };
   const out: React.ReactNode[] = [];
   cues.forEach((cue, ci) => {
     const color = sideColor(cue.side);
@@ -9392,18 +9422,13 @@ function CueOverlay({ G, cues, systems, masks, numberFrom, boardScale }: {
           <line x1={x1} y1={y1} x2={x2} y2={y2}
             markerEnd={`url(#cue-head-${retreat ? 'retreat' : cue.side})`}
             style={{ stroke, strokeWidth: 3.5, strokeLinecap: 'round', strokeDasharray: retreat ? '7 5' : undefined }} />
-          <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 6} textAnchor="middle"
-            style={{ fill: '#fff', fontSize: 11, fontWeight: 700, stroke: '#000', strokeWidth: 3, paintOrder: 'stroke' }}>
-            {a.label}
-          </text>
+          {label('t', (x1 + x2) / 2, (y1 + y2) / 2 - 6, (y1 + y2) / 2 + 16, a.label, '#fff', 11)}
         </g>,
       );
     });
     cue.marks.forEach((m, mi) => {
       const p = pos(m.systemId);
       if (!p) return;
-      const k = stack.get(m.systemId) ?? 0;
-      stack.set(m.systemId, k + 1);
       const fill = CUE_MARK_COLOR[m.kind] ?? '#fff';
       if (m.kind === 'placed' || m.kind === 'queued') {
         out.push(
@@ -9412,7 +9437,7 @@ function CueOverlay({ G, cues, systems, masks, numberFrom, boardScale }: {
               strokeDasharray: m.kind === 'queued' ? '5 4' : undefined }} />,
         );
       }
-      out.push(label(`l-${cue.key}-${mi}`, p.x, labelBase(m.systemId, p.y), m.label, fill, k));
+      out.push(label(`l-${cue.key}-${mi}`, p.x, labelBase(m.systemId, p.y), p.y + LABEL_BELOW, m.label, fill));
     });
     if (numberFrom !== null) {
       const at = cue.targetSystemId ?? cue.marks[0]?.systemId ?? cue.arrows[0]?.to;
@@ -13185,6 +13210,22 @@ function DeckPlacementEntry({ G, kind, payload }: {
   return <span style={{ color: '#ffd54a', marginLeft: 4 }}>{text}</span>;
 }
 
+function PlayedCardEntry({ G, payload }: { G: GameState; payload: Record<string, unknown> }) {
+  const id = String(payload.cardId ?? payload.card ?? '');
+  const card = G.catalog.actions[id];
+  const leader = typeof payload.leaderId === 'string' ? (G.catalog.leaders[payload.leaderId]?.name ?? payload.leaderId) : null;
+  const system = typeof payload.systemId === 'string' ? (G.catalog.systems[payload.systemId]?.name ?? payload.systemId) : null;
+  return (
+    <span style={{ color: '#ffd54a', marginLeft: 4 }}>
+      <CardArtHover name={card?.name ?? id} image={card?.image} rulesText={card?.rulesText}
+        style={{ textDecoration: 'underline dotted' }} />
+      {(leader || system) && (
+        <span style={{ color: '#888' }}>{leader ? ` with ${leader}` : ''}{system ? ` at ${system}` : ''}</span>
+      )}
+    </span>
+  );
+}
+
 function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side; onDownload?: () => void }) {
   // #740 (John's option b): the log used to show only the newest 100 entries —
   // less than one turn — so a player could not check what happened in an
@@ -13261,6 +13302,10 @@ function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side;
                   {G.catalog.missions[(entry.payload as { missionId?: string }).missionId ?? '']?.name
                     ?? (entry.payload as { missionId?: string }).missionId ?? '?'}
                 </span>
+              ) : (entry.kind === 'action-card-play' || entry.kind === 'combat-action-card') && entry.payload ? (
+                // The card's name with its text on hover, not a raw id: a played
+                // action card is faceup for both players (#925).
+                <PlayedCardEntry G={G} payload={entry.payload as Record<string, unknown>} />
               ) : (entry.kind === 'interrogation-reveal' || entry.kind === 'stolen-intel-look') && entry.payload ? (
                 // Card names, not ids — this is intel the player reads (#620).
                 <span style={{ color: '#ffd54a', marginLeft: 4 }}>
@@ -14867,7 +14912,7 @@ function DiceKeyModal({ onClose }: { onClose: () => void }) {
             </tr>
             <tr>
               <Cell color="#fff"><DieFaceImg face="direct-hit" color="red" /> Direct hit</Cell>
-              <Cell>1 damage that <b>ignores blocks</b> and can be assigned to <b>any</b> unit (any colour). Only on red and green dice.</Cell>
+              <Cell>1 damage that <b>ignores blocks</b> and can be assigned to <b>any</b> unit (any colour).</Cell>
               <Cell>1 success (same as a hit).</Cell>
             </tr>
             <tr>

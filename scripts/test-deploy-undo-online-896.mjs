@@ -186,7 +186,8 @@ console.log('\n[ through the online adapter ]');
   while (G.pendingChoice?.kind === 'DeployUnitPick' && (G.refreshPaused.pendingDeployPicks ?? []).length > 1) {
     G = rebellionAdapter.applyAction(G, { kind: 'resolveDeployUnitPick', systemId: G.pendingChoice.candidates[0] }, 'Rebel');
   }
-  const v = rebellionAdapter.viewFor(G, 'Rebel');
+  // Seen by whoever places it (the Empire here): only the owner is sent the options.
+  const v = rebellionAdapter.viewFor(G, G.pendingChoice.side);
   check('the final unit is flagged on the redacted view', endsDeployStep(v, v.pendingChoice.candidates[0]) === true);
 }
 

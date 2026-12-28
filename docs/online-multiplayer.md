@@ -129,9 +129,19 @@ location is masked from the Empire. Hidden fields become the sentinel
 asserts no leak across Empire / Rebel / spectator, and that inputs are not
 mutated). Run it after any redaction or codec change.
 
-> Not yet done: per-*entry* public-log redaction (task #109) — the online
-> event banner is suppressed until each log entry is individually redacted,
-> because a raw entry can leak hidden info.
+**The opponent's decision never leaves the server.** While the other side owes a
+choice, a seat is sent only `{ kind: 'OpponentChoice', side, waitingFor }`; the
+real request lists hand cards, drawn probes and targets. `waitingFor`
+(`src/adapter/waitingFor.ts`) is the text behind "Waiting for the Rebel player
+to …", so it may only name steps both players can see: a prompt that exists only
+because its owner holds a card must fall through to the general wording. Also
+hidden: tactic hands and facedown cinematic picks, the cards in the opponent's
+Refresh report, notices addressed to them, and the probe under an armed card.
+`scripts/test-online-opponent-secrets-928.mjs` checks all of it at every step of
+four AI games. **A new GameState field holding card ids must be added to
+`redactStateForViewer`** — the spread copies it to both seats by default.
+
+The turn log is redacted per entry (`logEntryVisibleTo`, default-deny).
 
 ## Per-seat mission set (RoE p.2)
 

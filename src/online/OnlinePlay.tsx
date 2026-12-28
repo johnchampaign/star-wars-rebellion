@@ -14,6 +14,7 @@ import { subscribeSupabaseRealtime } from 'digital-boardgame-framework/client/re
 import { makeGameClient } from './gameClient';
 import TurnReminders from './TurnReminders';
 import PlayTab from '../play/PlayTab';
+import { waitingFor } from '../adapter/waitingFor';
 import type { GameState } from '../engine/types';
 import type { RebellionAction } from '../adapter/rebellionAction';
 import type { Side } from '../types';
@@ -63,6 +64,14 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
   const setupWaiting = !!view && !gameOver && view.phase === 'Setup' && (you === 'Rebel' || you === 'Empire')
     && (view.pendingDeployment?.[you]?.length ?? 0) === 0
     && !(you === 'Rebel' && (view.pendingRebelBasePick?.length ?? 0) > 0);
+
+  // Say what the game is waiting for, not just that it is waiting (#928).
+  const waitText = (() => {
+    if (!view || (you !== 'Rebel' && you !== 'Empire')) return 'Waiting for the next move…';
+    const opp: Side = you === 'Rebel' ? 'Empire' : 'Rebel';
+    const what = view.pendingChoice?.kind === 'OpponentChoice' ? view.pendingChoice.waitingFor : waitingFor(view, opp);
+    return `Waiting for the ${opp} player to ${what}…`;
+  })();
 
   // Re-sync immediately whenever the window regains focus. Browsers throttle or
   // suspend background-tab timers (and a sleeping machine pauses them
@@ -236,7 +245,7 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
         </div>
         <div><b>Phase:</b> {view.phase} &nbsp; <b>Turn marker:</b> {view.timeMarker}/{view.trackLength} &nbsp; <b>Reputation:</b> {view.reputationMarker}</div>
         <div><b>Move #:</b> {turn} &nbsp; {gameOver ? <span style={{ color: '#f88' }}>Game over{view.winner ? ` — ${view.winner} wins` : ''}</span>
-          : <b style={{ color: yourTurn && !setupWaiting ? '#80dc78' : '#e0b84f' }}>{setupWaiting ? 'Your setup is done — waiting for opponent…' : yourTurn ? 'Your turn' : 'Waiting for opponent…'}</b>}</div>
+          : <b style={{ color: yourTurn && !setupWaiting ? '#80dc78' : '#e0b84f' }}>{setupWaiting ? 'Your setup is done — waiting for opponent…' : yourTurn ? 'Your turn' : waitText}</b>}</div>
         </div>
         {you && <ChatPanel gameId={gameId} token={token} you={you as Side} />}
       </div>
@@ -267,7 +276,7 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
         <div style={{ padding: '8px 12px', color: '#aab', fontSize: 12, borderBottom: '1px solid #333' }}>
           {setupWaiting
             ? 'Your forces are placed — the game starts when your opponent finishes setting up.'
-            : yourTurn ? 'Your turn — play directly on the board below.' : 'Opponent’s turn — board is read-only until they move.'}
+            : yourTurn ? 'Your turn — play directly on the board below.' : `${waitText} The board is read-only until then.`}
         </div>
         {/* Fully interactive at the DOM level so read-only features (probe
             overlays, hover-enlarge, info panels, tooltips) work whether or not

@@ -13,6 +13,11 @@
 //   - The opponent's hands (action / mission / objective / probe).
 //   - The mission id on the opponent's assigned (face-down) missions — the
 //     committed leaders are public, the chosen mission is not.
+//   - A choice the opponent owes (OpponentChoice below): the request lists the
+//     very cards, drawn probes and targets they are choosing between.
+//   - The opponent's tactic hand and unrevealed tactic picks, the cards in their
+//     Refresh report, notices addressed to them, and the probe card under an
+//     armed action card or held by Under the Radar.
 //   - The RNG state + controller seeds (a client that has these could predict
 //     future dice rolls).
 //   - The turn log: filtered per-entry (redactLog below). DEFAULT-DENY — only
@@ -28,9 +33,11 @@
 // queue, all discard piles, reputation/time, loyalty, and empireSearchedRuledOut
 // (systems ruled OUT, explicitly not secret).
 
-import type { GameState, FactionState } from '../engine/types';
+import type { ArmedActionCard, CombatState, FactionState, GameState, RefreshReport } from '../engine/types';
 import type { Side, SystemId } from '../types';
 import { ownDeckLists } from '../engine/ownDecks';
+import { pendingChoiceOwner } from '../engine/choiceOwner';
+import { waitingFor } from './waitingFor';
 
 /** Sentinel that replaces a hidden card/system id. Distinct enough that the UI
  *  and tests can detect "this was redacted". */
@@ -203,12 +210,60 @@ function redactFaction(f: FactionState, own: boolean): FactionState {
     actionHand: own ? f.actionHand : hide(f.actionHand),
     missionHand: own ? f.missionHand : hide(f.missionHand),
     objectiveHand: own ? f.objectiveHand : hideOpt(f.objectiveHand),
+    // The undealt starting cards give away the dealt ones by elimination.
+    startingActionDeck: hideOpt(f.startingActionDeck),
+    // The action card is faceup; the probe card under it is not.
+    armedActionCards: own ? f.armedActionCards : f.armedActionCards?.map(hideArmedProbe),
+    heldProbe: own || !f.heldProbe ? f.heldProbe : HIDDEN,
     probeHand: own ? f.probeHand : hideOpt(f.probeHand),
     // Assigned missions: committed leaders are public; the mission is hidden
     // from the opponent until it is revealed/resolved.
     leadersOnMissions: own
       ? f.leadersOnMissions
       : f.leadersOnMissions.map((m) => ({ missionId: HIDDEN, leaderIds: m.leaderIds })),
+  };
+}
+
+const hideArmedProbe = (a: ArmedActionCard): ArmedActionCard => ({ ...a, probeSystemId: HIDDEN });
+
+/** The open choice, as `viewer` may see it: their own in full, the opponent's
+ *  only as "they are deciding X". */
+function redactChoice(state: GameState, viewer: Side | null): GameState['pendingChoice'] {
+  if (!state.pendingChoice) return undefined;
+  const owner: Side = pendingChoiceOwner(state, 'Rebel') ? 'Rebel'
+    : pendingChoiceOwner(state, 'Empire') ? 'Empire' : state.currentPlayer;
+  if (owner === viewer) return state.pendingChoice;
+  return { kind: 'OpponentChoice', side: owner, waitingFor: waitingFor(state, owner) };
+}
+
+/** Tactic cards are held facedown, and cinematic ones are picked facedown and
+ *  revealed together: the counts are public, the cards are not. Good Intel is the
+ *  one exception — "Rebel player must keep tactic cards faceup". */
+function redactCombat(c: CombatState | undefined, viewer: Side | null): CombatState | undefined {
+  if (!c) return c;
+  const defender: Side = c.attackerSide === 'Rebel' ? 'Empire' : 'Rebel';
+  const seen = (side: Side) => side === viewer || (side === 'Rebel' && !!c.flags?.goodIntelActive);
+  const picks = c.cinematicSelections;
+  const batch = c.startOfCombatBatch;
+  return {
+    ...c,
+    attackerHand: seen(c.attackerSide) ? c.attackerHand : hide(c.attackerHand),
+    defenderHand: seen(defender) ? c.defenderHand : hide(c.defenderHand),
+    cinematicSelections: picks && Object.fromEntries(
+      Object.entries(picks).filter(([key]) => viewer !== null && key.startsWith(`${viewer}:`))),
+    startOfCombatBatch: batch && batch.side !== viewer ? { ...batch, remaining: hide(batch.remaining) } : batch,
+  };
+}
+
+/** Both players see that cards were drawn, not which. */
+function redactRefreshReport(r: RefreshReport, viewer: Side | null): RefreshReport {
+  if (r.side === viewer) return r;
+  return {
+    ...r,
+    missionsDrawn: { ...r.missionsDrawn, missionIds: hide(r.missionsDrawn.missionIds) },
+    probesDrawn: { ...r.probesDrawn, probeIds: hide(r.probesDrawn.probeIds) },
+    objectivesDrawn: { ...r.objectivesDrawn, objectiveIds: hide(r.objectivesDrawn.objectiveIds) },
+    recruits: r.recruits.map((x) => ({ ...x, cardId: HIDDEN })),
   };
 }
 
@@ -256,6 +311,25 @@ export function redactStateForViewer(state: GameState, viewer: Side | null): Gam
     // from the real deck above (the hidden deck can't yield them client-side).
     probeDeck: hide(G.probeDeck),
     empireProbeRuledOut,
+    spaceTacticDeck: hide(G.spaceTacticDeck),
+    groundTacticDeck: hide(G.groundTacticDeck),
+    pendingChoice: redactChoice(state, viewer),
+    pendingCombat: redactCombat(G.pendingCombat, viewer),
+    pendingNotices: G.pendingNotices?.filter((n) => !n.side || n.side === viewer),
+    refreshReports: G.refreshReports?.map((r) => redactRefreshReport(r, viewer)),
+    refreshPaused: G.refreshPaused && {
+      ...G.refreshPaused,
+      pendingRecruitPicks: G.refreshPaused.pendingRecruitPicks?.map((p) =>
+        p.side === viewer ? p : { ...p, drawnIds: hide(p.drawnIds) }),
+    },
+    pendingHandLimitDiscards: G.pendingHandLimitDiscards && {
+      ...G.pendingHandLimitDiscards,
+      queue: G.pendingHandLimitDiscards.queue.map((q) =>
+        q.side === viewer ? q : { ...q, discardable: hide(q.discardable) }),
+    },
+    pendingArmedReveals: G.pendingArmedReveals && viewer !== 'Empire'
+      ? { ...G.pendingArmedReveals, remaining: G.pendingArmedReveals.remaining.map(hideArmedProbe) }
+      : G.pendingArmedReveals,
     // The viewer's own remaining cards, never in draw order (#922).
     ownDeckLists: viewer ? ownDeckLists(state, viewer) : undefined,
     // The base location, until it is revealed to all.

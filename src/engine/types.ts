@@ -273,6 +273,11 @@ export type ChoiceRequest =
   // in 2 chosen remote systems. `legal` is the eligible remote system ids.
   | { kind: 'RaidOutpostsPlace'; side: 'Empire'; legal: SystemId[]; count: number; logStart?: number; resumeKind?: ImmediateResume }
   | { kind: 'YesNo'; prompt: string }
+  // Online only, never set by the engine: what a seat is sent in place of a
+  // choice its OPPONENT owes (redact.ts). The real request lists hand cards,
+  // drawn probes and legal targets, so none of it may leave the server.
+  // `waitingFor` is public wording — see adapter/waitingFor.ts.
+  | { kind: 'OpponentChoice'; side: Side; waitingFor: string }
   | { kind: 'ChooseActionCard'; from: string[] }
   | { kind: 'InfiltrationPick'; missionId: string; topId: string; bottomId: string }
   // RoE Safe Haven — Rebel chooses up to 2 units from their build queue to

@@ -49,6 +49,9 @@ export type OpponentCue = {
   details: string[];
   /** The system the action was aimed at, if any (gets the step number). */
   targetSystemId?: SystemId | string;
+  /** Action cards the opponent played in this action. A played card is faceup,
+   *  so the panel prints what it says (#925). */
+  cardIds: string[];
   arrows: CueArrow[];
   marks: CueMark[];
 };
@@ -182,7 +185,7 @@ function buildCue(G: GameState, n: Named, g: Group, opp: Side): OpponentCue | nu
   const head = g.entries[g.head];
   const p = pl(head);
   const cue: OpponentCue = {
-    key: keyOf(head, g.idx[g.head]), kind: 'refresh', side: opp, title: '', details: [], arrows: [], marks: [],
+    key: keyOf(head, g.idx[g.head]), kind: 'refresh', side: opp, title: '', details: [], cardIds: [], arrows: [], marks: [],
   };
   if (g.owner === 'refresh') {
     cue.title = 'Refresh';
@@ -226,8 +229,13 @@ function buildCue(G: GameState, n: Named, g: Group, opp: Side): OpponentCue | nu
   } else if (head.kind === 'action-card-play') {
     cue.kind = 'card';
     const id = (p.cardId ?? p.card) as string | undefined;
-    cue.title = `Played “${id ? n.act(id) : 'an action card'}”`;
+    if (id) cue.cardIds.push(id);
     if (typeof p.systemId === 'string') cue.targetSystemId = p.systemId;
+    // The leader the card put on the board, and where: "destroyed 2 units"
+    // means little without it (#925, Ambush).
+    cue.title = `Played “${id ? n.act(id) : 'an action card'}”`
+      + (typeof p.leaderId === 'string' ? ` (${n.ldr(p.leaderId)})` : '')
+      + (typeof p.systemId === 'string' ? ` at ${n.sys(p.systemId)}` : '');
   } else if (head.kind === 'pass') {
     cue.kind = 'pass';
     cue.title = 'Passed (done for the round)';
@@ -261,7 +269,12 @@ function buildCue(G: GameState, n: Named, g: Group, opp: Side): OpponentCue | nu
         // A card the opponent played inside this action (e.g. Blindside on
         // its own mission). The viewer's own cards are not news to them.
         const id = (q.cardId ?? q.card) as string | undefined;
-        if (e.side === opp && id) cue.details.push(`Played “${n.act(id)}”`);
+        if (e.side === opp && id) { cue.details.push(`Played “${n.act(id)}”`); cue.cardIds.push(id); }
+        break;
+      }
+      case 'combat-action-card': {
+        const id = (q.cardId ?? q.card) as string | undefined;
+        if (e.side === opp && id && !cue.cardIds.includes(id)) { cue.details.push(`Played “${n.act(id)}”`); cue.cardIds.push(id); }
         break;
       }
       case 'combat-begin': inCombat = true; break;
