@@ -107,6 +107,7 @@ import { reputationGap } from './reputationGap';
 import { lastOpponentCues, type OpponentCue, type OpponentCueRun } from './opponentCues';
 import { CueLabelLayout } from './cueLabelLayout';
 import { waitingFor } from '../adapter/waitingFor';
+import { useNarrow } from './useNarrow';
 
 // Active engine handles. Module-level so PlayTab AND its module-scope
 // sub-components/helpers all call the same `phases.*`/`combat.*`. The PlayTab
@@ -727,6 +728,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   const [responseNoticeQueue, setResponseNoticeQueue] = useState<
     { number: number; title: string; htmlUrl: string; response: string }[]
   >([]);
+  const narrow = useNarrow();
   const [unitStyle, setUnitStyleState] = useState<UnitImageStyle>(getUnitStyle());
   const [showUnitKey, setShowUnitKey] = useState<boolean>(false);
   const [showDiceKey, setShowDiceKey] = useState<boolean>(false);
@@ -2489,9 +2491,11 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
-        <FactionPanel G={G} side="Rebel" humanSide={humanSide} />
-        <FactionPanel G={G} side="Empire" humanSide={humanSide} />
+      <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1fr 1fr', gap: 12, marginTop: 12 }}>
+        {/* Stacked on a phone, so your own side (the one with your cards) goes first. */}
+        {((narrow && humanSide === 'Empire' ? ['Empire', 'Rebel'] : ['Rebel', 'Empire']) as Side[]).map((s) => (
+          <FactionPanel key={s} G={G} side={s} humanSide={humanSide} />
+        ))}
       </div>
 
       <PlayerNotes storageKey={(() => {
@@ -5250,6 +5254,10 @@ function HandTip({ count, cards }: {
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const [box, setBox] = useState<{ left: number; top: number; width: number; maxH: number } | null>(null);
   const open = hover || pinned;
+  // Phone: a sideways strip shows two cards out of seven and hides that there
+  // are more. Use the whole screen, wrap the cards and add a Close button (#930).
+  const narrow = useNarrow();
+  const close = () => { setPinned(false); setHover(false); };
   // Width of each card tile in the popup. 130px keeps long hands on
   // one row without running off the screen; the embedded card-art text
   // becomes a thumbnail at this size, so the typeset rulesText below
@@ -5262,6 +5270,7 @@ function HandTip({ count, cards }: {
   const place = () => {
     const el = anchorRef.current;
     if (!el || typeof window === 'undefined') return;
+    if (narrow) { setBox({ left: 8, top: 8, width: window.innerWidth - 16, maxH: window.innerHeight - 16 }); return; }
     const r = el.getBoundingClientRect();
     const want = count * TILE_W + Math.max(0, count - 1) * 6 + 16;
     const width = Math.min(want, Math.max(200, window.innerWidth - 16));
@@ -5288,8 +5297,10 @@ function HandTip({ count, cards }: {
     <span
       ref={anchorRef}
       style={{ borderBottom: '1px dotted #888', cursor: 'pointer', position: 'relative' }}
-      onMouseEnter={() => { place(); setHover(true); }}
-      onMouseLeave={() => setHover(false)}
+      // Mouse only: a tap also fires "enter" but never "leave", which left the
+      // popup open, and impossible to scroll, after tapping to close it (#930).
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') { place(); setHover(true); } }}
+      onPointerLeave={() => setHover(false)}
       onClick={() => { place(); setPinned((p) => !p); }}
       title={pinned ? 'Click to unpin (or press Esc)' : 'Click to pin this open'}
     >
@@ -5315,7 +5326,8 @@ function HandTip({ count, cards }: {
             width: box?.width ?? 'auto',
             maxHeight: box ? box.maxH : '92dvh',
             zIndex: 2000,
-            display: 'flex', flexDirection: 'row', gap: 6, flexWrap: 'nowrap',
+            display: 'flex', flexDirection: 'row', gap: narrow ? 10 : 6, flexWrap: narrow ? 'wrap' : 'nowrap',
+            justifyContent: narrow ? 'center' : undefined, boxSizing: 'border-box',
             background: 'rgba(0,0,0,0.94)', border: '1px solid #555',
             padding: 8, borderRadius: 4,
             overflowY: 'auto', overflowX: 'auto',
@@ -5325,6 +5337,16 @@ function HandTip({ count, cards }: {
             boxShadow: '0 8px 32px rgba(0,0,0,0.8)',
           }}
         >
+          {narrow && (
+            <button
+              className="tab-button"
+              onClick={close}
+              style={{ position: 'sticky', top: 0, zIndex: 1, width: '100%', padding: '10px 12px', fontWeight: 700,
+                background: '#1a2230', color: '#cfe0ff', border: '1px solid #3a4a6a', borderRadius: 4 }}
+            >
+              ✕ Close ({count} {count === 1 ? 'card' : 'cards'})
+            </button>
+          )}
           {cards.map((c, i) => (
             <div key={i} style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center',
@@ -11956,10 +11978,15 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
   const myTurn = G.currentPlayer === side;
   const [pickerMissionId, setPickerMissionId] = useState<string | null>(null);
   const [selectedLeaders, setSelectedLeaders] = useState<string[]>([]);
+  // On a phone the leaders sit below the missions, so go there when a mission
+  // is picked; beside each other, neither column had room for its text (#930).
+  const narrow = useNarrow();
+  const leaderColRef = useRef<HTMLDivElement | null>(null);
 
   const startPicker = (missionId: string) => {
     setPickerMissionId(missionId);
     setSelectedLeaders([]);
+    if (narrow) requestAnimationFrame(() => leaderColRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   const toggleLeader = (leaderId: string) => {
@@ -12007,7 +12034,7 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
           button (player report). Now lives below "Already assigned"; see
           renderPlayActionCard. */}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1fr 1fr', gap: 12 }}>
         {/* Missions to assign */}
         <div>
           <div style={{ fontSize: 12, color: '#aaa', marginBottom: 4 }}>
@@ -12112,7 +12139,7 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
 
         {/* Leader pool. Sticky (below the sticky toolbar) so the leaders and the
             Confirm button stay beside whichever mission you clicked. */}
-        <div style={{ position: 'sticky', top: 56, alignSelf: 'start' }}>
+        <div ref={leaderColRef} style={{ position: narrow ? 'static' : 'sticky', top: 56, alignSelf: 'start', scrollMarginTop: 110 }}>
           <div style={{ fontSize: 12, color: '#aaa', marginBottom: 4 }}>
             Your leader pool ({f.leaderPool.length})
           </div>
@@ -12332,9 +12359,9 @@ function TurnTrack({ G }: { G: GameState }) {
     <div style={{
       background: '#15171c', borderRadius: 4, padding: 10, marginBottom: 10,
     }}>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
       <span style={{ fontSize: 12, color: '#aaa', minWidth: 70 }}>Turn track:</span>
-      <div style={{ display: 'flex', gap: 4, flex: 1 }}>
+      <div style={{ display: 'flex', gap: 4, flex: '1 1 260px' }}>
         {visibleTurns.map((t) => {
           const isCurrent = t === G.timeMarker;
           const isPast = false; // never past in this view
@@ -12517,6 +12544,7 @@ function DecksPanel({ G, humanSide, onProbeHover }: { G: GameState; humanSide?: 
   // Mission discard counts drive the chip subtitles, mirroring how the tactic
   // chips advertise their discard pile (#636 follow-up).
   const rebelDisc = publicMissionDiscards(G, 'Rebel').length;
+  const narrow = useNarrow();
   const empireDisc = publicMissionDiscards(G, 'Empire').length;
   const objDisc = objectiveDiscardPile(G).length;
   const decks: Array<{ label: string; count: number; color: string; subtle?: string; isProbe?: boolean; panelKey?: string }> = [
@@ -12533,7 +12561,7 @@ function DecksPanel({ G, humanSide, onProbeHover }: { G: GameState; humanSide?: 
   return (
     <div style={{
       background: '#15171c', borderRadius: 4, padding: 10, marginBottom: 10,
-      display: 'grid', gridTemplateColumns: `repeat(${decks.length}, 1fr)`, gap: 6,
+      display: 'grid', gridTemplateColumns: narrow ? 'repeat(auto-fill, minmax(72px, 1fr))' : `repeat(${decks.length}, 1fr)`, gap: 6,
     }}>
       {decks.map((d) => (
         <div

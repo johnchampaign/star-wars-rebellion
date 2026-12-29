@@ -233,8 +233,8 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', margin: '12px 0' }}>
-        <div style={{ ...card, flex: 1, minWidth: 0, margin: 0 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start', margin: '12px 0' }}>
+        <div style={{ ...card, flex: '1 1 260px', minWidth: 0, margin: 0 }}>
         <div>
           <b>You are:</b> {you ?? '—'}
           {(() => {

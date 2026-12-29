@@ -17,6 +17,7 @@ import { playedTacticsForCombat, playedCombatActionsForCombat } from './combatTa
 import { vmodAssetUrl, CARD_IMAGE_BASE, UNIT_IMAGE_BASE } from '../data/loadAssets';
 import { unitImageUrl, getUnitStyle } from './unitImages';
 import { cinematicTopConditionNote } from '../engine/cinematicTactics';
+import { useMedia, useNarrow, SMALL_QUERY } from './useNarrow';
 
 // Active combat engine handle. Module-level so the component + any helpers
 // resolve to the same one; reassigned per render to the online shim (submits to
@@ -234,6 +235,12 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
     // Online, the opponent's decision arrives without its contents (redact.ts).
     pc?.kind === 'OpponentChoice'        ? pc.side : null;
   const isHumanDecision = decisionSide === humanSide;
+  // Phone-only fold for the decision panel. Remembered per decision, so the
+  // next question always opens unfolded and can't be missed.
+  const small = useMedia(SMALL_QUERY);
+  const [foldedFor, setFoldedFor] = useState<string | null>(null);
+  const decisionKey = `${pc?.kind}:${decisionSide}:${c?.round}:${G.turnLog.length}`;
+  const folded = small && foldedFor === decisionKey;
   // Online, the opponent is a remote human (or a SERVER-driven AI seat) — either
   // way the client doesn't run the AI, so the "resume AI" affordance is
   // single-player-only. Online we just show a neutral "waiting for opponent".
@@ -634,13 +641,32 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
       <div style={{
         marginTop: 12, padding: 14, background: '#15171c', borderRadius: 6,
         border: `2px solid ${decisionSide ? SIDE_COLOR[decisionSide] : '#3a3d44'}`,
-        minHeight: 110,
-        flexShrink: 0, maxHeight: '65dvh',
+        minHeight: folded ? 0 : 110,
+        flexShrink: 0, maxHeight: small ? '60dvh' : '65dvh',
         // Pinned to the bottom of the screen while the theaters scroll behind
         // it, so the current decision is never below the fold (#887).
         position: 'sticky', bottom: 0, zIndex: 5,
         overflowY: 'auto', WebkitOverflowScrolling: 'touch',
       }}>
+        {/* Phone: this panel can cover most of the battle, so let the player
+            fold it away to look at the units, then bring it back (#930). */}
+        {small && (
+          <div style={{
+            position: 'sticky', top: -14, zIndex: 1, background: '#15171c',
+            margin: '-14px -14px 0', padding: '8px 14px',
+          }}>
+            <button
+              onClick={() => setFoldedFor(folded ? null : decisionKey)}
+              style={{
+                width: '100%', padding: '8px 12px', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                background: '#1a2230', color: '#cfe0ff', border: '1px solid #3a4a6a', borderRadius: 4,
+              }}
+            >
+              {folded ? '▲ Back to your choice' : '▼ Hide this to see the units'}
+            </button>
+          </div>
+        )}
+        <div style={{ display: folded ? 'none' : 'block' }}>
         {waitingForAI && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -783,6 +809,7 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
             Resolving — combat will pause here on the next decision.
           </div>
         )}
+        </div>
       </div>
     </div>
   );
@@ -806,6 +833,7 @@ function TacticHandsBar({
   defenderHand: string[];
   faceupSide?: Side | null;
 }) {
+  const narrow = useNarrow();
   const handFor = (side: Side) => (side === attacker ? attackerHand : defenderHand);
   const renderSide = (side: Side) => {
     const hand = handFor(side);
@@ -866,8 +894,9 @@ function TacticHandsBar({
   };
   return (
     <div style={{
-      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-      gap: 24, padding: '8px 12px', marginTop: 8,
+      display: 'flex', justifyContent: 'space-between',
+      flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'flex-start' : 'center',
+      gap: narrow ? 8 : 24, padding: '8px 12px', marginTop: 8,
       background: '#15171c', borderRadius: 4, border: '1px solid #2a2d34',
     }}>
       {renderSide(attacker)}
@@ -880,16 +909,19 @@ function Header({ systemName, attacker, defender, round, humanSide, onReportProb
   systemName: string; attacker: Side; defender: Side; round: number; humanSide: Side;
   onReportProblem?: () => void; onShowDiceKey?: () => void; onShowTacticKey?: () => void; trigger?: string | null;
 }) {
+  const narrow = useNarrow();
   return (
     <>
-    <div style={{ display: 'flex', alignItems: 'baseline', gap: 16 }}>
+    <div style={{ display: 'flex', alignItems: 'baseline', gap: narrow ? '6px 12px' : 16, flexWrap: 'wrap',
+      // Phone: the "Peek board" button floats over this corner.
+      paddingTop: narrow ? 36 : 0 }}>
       <h2 style={{ margin: 0, fontSize: 20, color: '#ffd54a' }}>Combat at {systemName}</h2>
       <div style={{ fontSize: 13, color: '#aaa' }}>
         <span style={{ color: SIDE_COLOR[attacker], fontWeight: 700 }}>{attacker}</span>
         {' '}attacks{' '}
         <span style={{ color: SIDE_COLOR[defender], fontWeight: 700 }}>{defender}</span>
       </div>
-      <div style={{ marginLeft: 'auto', fontSize: 13, color: '#aaa', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ marginLeft: narrow ? 0 : 'auto', fontSize: 13, color: '#aaa', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: narrow ? 8 : 12 }}>
         <span>
           You are <span style={{ color: SIDE_COLOR[humanSide], fontWeight: 700 }}>{humanSide}</span>
           {' · '}Round {round}
@@ -958,6 +990,10 @@ function TheaterPanel({ G, c, theater, attacker, defender, dice, prevented, roll
   const attLeaders = (G[attacker.toLowerCase() as 'rebel' | 'empire'].leadersOnBoard[c.systemId] ?? []);
   const defLeaders = (G[defender.toLowerCase() as 'rebel' | 'empire'].leadersOnBoard[c.systemId] ?? []);
   const empty = attUnits.length === 0 && defUnits.length === 0;
+  // Side by side, two sets of damage lanes are wider than a phone, and the
+  // attacker's ran off the LEFT edge, where nothing can scroll to them: its
+  // undamaged units simply weren't there (#930). Stack them instead.
+  const narrow = useNarrow();
 
   return (
     <div style={{
@@ -970,13 +1006,13 @@ function TheaterPanel({ G, c, theater, attacker, defender, dice, prevented, roll
       {/* A big fleet's damage lanes are taller than a share of the screen. The
           panel grows to fit them, so they can't spill over the theater below
           (#884) and need no scroll box of their own (#887). */}
-      <div style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: 12, alignItems: 'start' }}>
+      <div style={{ flex: '1 0 auto', display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1fr auto 1fr', gap: 12, alignItems: 'start' }}>
         <SidePanel
           G={G}
           side={attacker}
           units={attUnits}
           leaderIds={attLeaders}
-          align="right"
+          align={narrow ? 'left' : 'right'}
           isYou={attacker === humanSide}
           damageAssign={damageAssign && damageAssign.defenderSide === attacker ? damageAssign : null}
         />
@@ -1006,6 +1042,7 @@ function SidePanel({ G, side, units, leaderIds, align, damageAssign, isYou }: {
   damageAssign?: DamageAssignBundle | null;
   isYou?: boolean;
 }) {
+  const narrow = useNarrow();
   const color = SIDE_COLOR[side];
   // Attack-dice pool this side's units contribute, capped at 5 red / 5 black
   // (rr p.4) and 3 green (RoE rules p.8 — a separate cap that stacks on top of
@@ -1081,7 +1118,10 @@ function SidePanel({ G, side, units, leaderIds, align, damageAssign, isYou }: {
       ) : (
         <div style={{
           display: 'grid',
-          gridTemplateColumns: `repeat(${cols}, minmax(56px, 1fr))`,
+          // Phone: the undamaged lane holds most of the fleet, so give it the room.
+          gridTemplateColumns: !narrow ? `repeat(${cols}, minmax(56px, 1fr))`
+            : cols === 1 ? 'minmax(0, 1fr)' : `minmax(0, 2.5fr) repeat(${cols - 1}, minmax(0, 1fr))`,
+          width: narrow ? '100%' : undefined,
           gap: 4, marginTop: 2,
         }}>
           {/* Lane headers */}
@@ -2523,6 +2563,7 @@ function CinematicTacticSelectPanel({ G, choice, onPersist }: {
   choice: Extract<NonNullable<GameState['pendingChoice']>, { kind: 'CinematicTacticSelect' }>;
   onPersist: () => void;
 }) {
+  const narrow = useNarrow();
   const [picked, setPicked] = useState<string | null>(null);
   const submit = (cardId: string | null, useTop: boolean) => {
     const r = combat.resolveCinematicTacticSelect(G, cardId, useTop);
@@ -2582,7 +2623,8 @@ function CinematicTacticSelectPanel({ G, choice, onPersist }: {
               key={opt.cardId}
               style={{
                 border: `1px solid ${sel ? '#80dc78' : '#444'}`,
-                borderRadius: 6, padding: 8, minWidth: 180, maxWidth: 240,
+                borderRadius: 6, padding: 8,
+                ...(narrow ? { width: '100%', boxSizing: 'border-box' as const } : { minWidth: 180, maxWidth: 240 }),
                 background: sel ? '#1b2a1b' : '#181818', cursor: 'pointer',
               }}
               onClick={() => setPicked(sel ? null : opt.cardId)}
