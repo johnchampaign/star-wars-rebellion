@@ -30,7 +30,7 @@ const data = Object.fromEntries(['systems', 'adjacency', 'leaders', 'actions', '
 
 let pass = 0, fail = 0; const failures = new Map();
 const check = (name, ok, detail = '') => { if (ok) { pass++; return; } fail++; if (!failures.has(name)) failures.set(name, detail); };
-const seen = { oppChoice: 0, ownChoice: 0, tacticHand: 0, refreshDraws: 0, privateNotice: 0, armed: 0, basePick: 0, picks: 0 };
+const seen = { oppChoice: 0, ownChoice: 0, tacticHand: 0, refreshDraws: 0, privateNotice: 0, armed: 0, basePick: 0, picks: 0, earlyPick: 0 };
 
 function walk(v, path, f) {
   if (typeof v === 'string') f(v, path);
@@ -50,13 +50,20 @@ function checkpoint(G, viewer) {
     if (own) { seen.ownChoice++; check('your own choice is sent whole', JSON.stringify(v.pendingChoice) === JSON.stringify(G.pendingChoice)); }
     else {
       seen.oppChoice++;
-      check('the opponent\'s choice has no contents', Object.keys(v.pendingChoice).sort().join() === 'kind,side,waitingFor'
+      // #929: a simultaneous tactic pick shows the viewer their OWN options.
+      const early = v.pendingChoice.kind === 'CinematicTacticSelect';
+      if (early) {
+        seen.earlyPick++;
+        check('an early tactic pick is the viewer\'s own', v.pendingChoice.early && v.pendingChoice.side === viewer
+          && v.pendingChoice.options.every((o) => G.catalog.tactics[o.cardId].side === viewer));
+      }
+      if (!early) check('the opponent\'s choice has no contents', Object.keys(v.pendingChoice).sort().join() === 'kind,side,waitingFor'
         && v.pendingChoice.kind === 'OpponentChoice' && v.pendingChoice.side === opp, JSON.stringify(v.pendingChoice).slice(0, 200));
       const held = [...O.actionHand, ...O.missionHand, ...(O.objectiveHand ?? [])]
         .map((id) => (G.catalog.actions[id] ?? G.catalog.missions[id] ?? G.catalog.objectives[id])?.name).filter(Boolean);
       const publicNames = new Set([G.pendingMission?.missionId, G.pendingChoice.missionId].map((id) => G.catalog.missions[id]?.name));
       if (/^RapidMob/.test(G.pendingChoice.kind)) publicNames.add('Rapid Mobilization');
-      check('the waiting text names no held card',
+      if (!early) check('the waiting text names no held card',
         !held.some((n) => !publicNames.has(n) && v.pendingChoice.waitingFor.includes(n)), v.pendingChoice.waitingFor);
       if (G.pendingChoice.kind === 'RapidMobilizationBasePick') seen.basePick++;
     }

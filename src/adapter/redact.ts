@@ -38,6 +38,7 @@ import type { Side, SystemId } from '../types';
 import { ownDeckLists } from '../engine/ownDecks';
 import { pendingChoiceOwner } from '../engine/choiceOwner';
 import { waitingFor } from './waitingFor';
+import { earlyCinematicSelect } from '../engine/combat';
 
 /** Sentinel that replaces a hidden card/system id. Distinct enough that the UI
  *  and tests can detect "this was redacted". */
@@ -233,6 +234,10 @@ function redactChoice(state: GameState, viewer: Side | null): GameState['pending
   const owner: Side = pendingChoiceOwner(state, 'Rebel') ? 'Rebel'
     : pendingChoiceOwner(state, 'Empire') ? 'Empire' : state.currentPlayer;
   if (owner === viewer) return state.pendingChoice;
+  // Both sides pick a cinematic tactic card at the same time (#929). The viewer
+  // gets their OWN options; nothing about the opponent's pick is in here.
+  const early = viewer && earlyCinematicSelect(state, viewer);
+  if (early) return early;
   return { kind: 'OpponentChoice', side: owner, waitingFor: waitingFor(state, owner) };
 }
 

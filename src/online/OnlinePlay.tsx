@@ -14,6 +14,7 @@ import { subscribeSupabaseRealtime } from 'digital-boardgame-framework/client/re
 import { makeGameClient } from './gameClient';
 import TurnReminders from './TurnReminders';
 import PlayTab from '../play/PlayTab';
+import { reputationGap } from '../play/reputationGap';
 import { waitingFor } from '../adapter/waitingFor';
 import type { GameState } from '../engine/types';
 import type { RebellionAction } from '../adapter/rebellionAction';
@@ -64,6 +65,13 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
   const setupWaiting = !!view && !gameOver && view.phase === 'Setup' && (you === 'Rebel' || you === 'Empire')
     && (view.pendingDeployment?.[you]?.length ?? 0) === 0
     && !(you === 'Rebel' && (view.pendingRebelBasePick?.length ?? 0) > 0);
+
+  // The Empire places first by the rules (rr p.15), but online both seats may
+  // place at once, so a Rebel who joined first read "Your turn" as a mistake
+  // (#935). Tell them they may go ahead or wait and see.
+  const empireStillPlacing = !!view && !gameOver && view.phase === 'Setup' && you === 'Rebel'
+    && (view.pendingDeployment?.Empire?.length ?? 0) > 0;
+  const setupLabel = empireStillPlacing ? 'Setup — both sides can place now' : 'Your turn';
 
   // Say what the game is waiting for, not just that it is waiting (#928).
   const waitText = (() => {
@@ -243,9 +251,9 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
             );
           })()}
         </div>
-        <div><b>Phase:</b> {view.phase} &nbsp; <b>Turn marker:</b> {view.timeMarker}/{view.trackLength} &nbsp; <b>Reputation:</b> {view.reputationMarker}</div>
+        <div><b>Phase:</b> {view.phase} &nbsp; <b>Turn marker:</b> {view.timeMarker}/{view.trackLength} &nbsp; <b>Reputation:</b> {view.reputationMarker}{!gameOver && ` (${reputationGap(view)})`}</div>
         <div><b>Move #:</b> {turn} &nbsp; {gameOver ? <span style={{ color: '#f88' }}>Game over{view.winner ? ` — ${view.winner} wins` : ''}</span>
-          : <b style={{ color: yourTurn && !setupWaiting ? '#80dc78' : '#e0b84f' }}>{setupWaiting ? 'Your setup is done — waiting for opponent…' : yourTurn ? 'Your turn' : waitText}</b>}</div>
+          : <b style={{ color: yourTurn && !setupWaiting ? '#80dc78' : '#e0b84f' }}>{setupWaiting ? 'Your setup is done — waiting for opponent…' : yourTurn ? setupLabel : waitText}</b>}</div>
         </div>
         {you && <ChatPanel gameId={gameId} token={token} you={you as Side} />}
       </div>
@@ -276,7 +284,9 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
         <div style={{ padding: '8px 12px', color: '#aab', fontSize: 12, borderBottom: '1px solid #333' }}>
           {setupWaiting
             ? 'Your forces are placed — the game starts when your opponent finishes setting up.'
-            : yourTurn ? 'Your turn — play directly on the board below.' : `${waitText} The board is read-only until then.`}
+            : empireStillPlacing
+              ? 'By the rules the Empire places its forces first. Online you may place yours now to save time, or wait until the Empire is done so you can see where its forces are. The Empire can see units you place early, but never which system your base is in.'
+              : yourTurn ? 'Your turn — play directly on the board below.' : `${waitText} The board is read-only until then.`}
         </div>
         {/* Fully interactive at the DOM level so read-only features (probe
             overlays, hover-enlarge, info panels, tooltips) work whether or not

@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import type { ExpansionConfig } from '../types';
 import { resolveExpansion } from '../engine/setup';
+import { ExpansionOptionsHelp } from '../play/ExpansionOptionsHelp';
 
 interface CreateResult {
   gameId: string;
@@ -148,15 +149,17 @@ export default function Lobby({ onClose }: { onClose?: () => void }) {
               <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
                 {([
                   ['roeUnits', 'RoE units'],
+                  ...(expansion.roeUnits ? [['baseSetupUnits', 'Base-game setup units (variant)'] as const] : []),
                   ['cinematicCombat', 'Cinematic Combat'],
                 ] as const).map(([k, label]) => (
                   <label key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#cbc4b0', fontSize: 12 }}>
-                    <input type="checkbox" checked={expansion[k]}
+                    <input type="checkbox" checked={!!expansion[k]}
                       onChange={(e) => patchExpansion({ [k]: e.target.checked } as Partial<ExpansionConfig>)} />
                     {label}
                   </label>
                 ))}
               </div>
+              <ExpansionOptionsHelp />
               <div style={{ marginTop: 6, color: '#778', fontSize: 12, lineHeight: 1.4 }}>
                 Mission set isn’t chosen here — each player picks their own (base or Rise of the
                 Empire) the first time they open the game, and the two sides may differ (RoE p.2).

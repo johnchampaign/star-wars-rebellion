@@ -102,6 +102,8 @@ import type { GameState, Side, LeaderId, ChoiceRequest } from '../engine/types';
 import type { RebellionAction } from '../adapter/rebellionAction';
 import { makeOnlinePhases, makeOnlineCombat } from '../online/onlineEngine';
 import type { System, MaskRect, ExpansionConfig } from '../types';
+import { ExpansionOptionsHelp } from './ExpansionOptionsHelp';
+import { reputationGap } from './reputationGap';
 import { lastOpponentCues, type OpponentCue, type OpponentCueRun } from './opponentCues';
 import { CueLabelLayout } from './cueLabelLayout';
 import { waitingFor } from '../adapter/waitingFor';
@@ -2041,7 +2043,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
               {G.currentPlayer}'s turn
             </span>
           )}{' '}
-          · Reputation {G.reputationMarker} ·{' '}
+          · Reputation {G.reputationMarker}{!G.isGameOver && ` (${reputationGap(G)})`} ·{' '}
           <span style={{ color: sideColor(humanSide), fontWeight: 600 }}>
             you are {humanSide}
           </span>{' '}
@@ -9180,25 +9182,30 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
     : null;
   const ruledOut = empireRuledOutSystems(G);
   const setupRuledOut = setupRemovedSystems(G);
+  // Systems crossed off without a probe card: the Empire has or had loyalty or
+  // ground troops there, and the base would have been revealed (#931). Moot once
+  // the base is known; then only the probe deck decides where it can go.
+  const searched = revealed ? new Set<string>() : empireSearchedSystems(G);
   const name = (sid: string) => G.catalog.systems[sid]?.name ?? sid;
   // Group every non-Coruscant system by region into "possible" (probe still in
   // deck) vs "ruled out in play" (ruled out but NOT a setup removal). Regions
   // are numeric ids on the board.
-  const regions = new Map<number, { possible: string[]; ruledIn: string[] }>();
+  const regions = new Map<number, { possible: string[]; searched: string[]; ruledIn: string[] }>();
   for (const s of Object.values(G.catalog.systems)) {
     if (s.isCoruscant) continue;
     const region = s.region ?? -1;
-    if (!regions.has(region)) regions.set(region, { possible: [], ruledIn: [] });
+    if (!regions.has(region)) regions.set(region, { possible: [], searched: [], ruledIn: [] });
     const bucket = regions.get(region)!;
     if (setupRuledOut.has(s.id)) continue; // shown in the separate setup list
     // The revealed base is named in the header; its probe is faceup on the
     // "Rebel Base" space, not in the deck, so it isn't a relocation site.
     if (revealed && s.id === G.rebelBaseSystemId) continue;
     if (ruledOut.has(s.id)) bucket.ruledIn.push(s.id);
+    else if (searched.has(s.id)) bucket.searched.push(s.id);
     else bucket.possible.push(s.id);
   }
   const sortedRegions = [...regions.entries()]
-    .filter(([, v]) => v.possible.length > 0 || v.ruledIn.length > 0)
+    .filter(([, v]) => v.possible.length > 0 || v.searched.length > 0 || v.ruledIn.length > 0)
     .sort((a, b) => a[0] - b[0]);
   const startingList = [...setupRuledOut].map(name).sort();
   return (
@@ -9221,6 +9228,8 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
         )}
         <div style={{ color: '#888', marginBottom: 8 }}>
           <b style={{ color: '#7be08a' }}>Green</b> = still possible (probe in deck);{' '}
+          {!revealed && <><span style={{ color: '#e0c050' }}>yellow = ruled out because you have or had
+          loyalty or ground troops there</span> (until the base moves);{' '}</>}
           <span style={{ color: '#777' }}>grey = ruled out by a drawn probe</span>.
         </div>
         {startingList.length > 0 && (
@@ -9235,7 +9244,11 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
             {v.possible.length > 0 && (
               <span style={{ color: '#7be08a' }}>{v.possible.map(name).sort().join(', ')}</span>
             )}
-            {v.possible.length > 0 && v.ruledIn.length > 0 && <span style={{ color: '#555' }}> · </span>}
+            {v.possible.length > 0 && v.searched.length > 0 && <span style={{ color: '#555' }}> · </span>}
+            {v.searched.length > 0 && (
+              <span style={{ color: '#e0c050' }}>{v.searched.map(name).sort().join(', ')}</span>
+            )}
+            {v.possible.length + v.searched.length > 0 && v.ruledIn.length > 0 && <span style={{ color: '#555' }}> · </span>}
             {v.ruledIn.length > 0 && (
               <span style={{ color: '#777' }}>{v.ruledIn.map(name).sort().join(', ')}</span>
             )}
@@ -12368,7 +12381,7 @@ function TurnTrack({ G }: { G: GameState }) {
         })}
       </div>
       <span style={{ fontSize: 11, color: '#888', marginLeft: 8 }}>
-        Reputation: <span style={{ color: '#aae0ff', fontWeight: 600 }}>{G.reputationMarker}</span> · <span style={{ color: '#888' }}>R=Recruit, B=Build</span>
+        Reputation: <span style={{ color: '#aae0ff', fontWeight: 600 }}>{G.reputationMarker}</span>{!G.isGameOver && ` (${reputationGap(G)})`} · <span style={{ color: '#888' }}>R=Recruit, B=Build</span>
       </span>
     </div>
     {/* Rebel objectives scored for reputation (player request: Foggy Leggy). */}
@@ -18099,6 +18112,7 @@ function ExpansionPanel({ cfg, onChange }: {
           </label>
         </div>
       )}
+      {cfg.enabled && <ExpansionOptionsHelp />}
       {cfg.enabled && (
         <div style={{ color: '#8a8578', fontSize: 11, textAlign: 'center', maxWidth: 420 }}>
           The mission-set checkboxes set your own side; the AI opponent picks its

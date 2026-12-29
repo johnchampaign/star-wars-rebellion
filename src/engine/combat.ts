@@ -16,7 +16,7 @@ import * as objectives from './objectives';
 import { rollDie, shuffle } from './rng';
 import { log, logState, pushNotice } from './log';
 import { registerChoice, requestChoice } from './choices';
-import { takeCinematicPrevent, cinematicSelectOptions, applyCinematicAbility, resolveCinematicEndOfRound, resolveCinematicRetreatTriggers, isCancelCard, isEscapePlanAbility, restageTheater, applyDeferredCinematicHeals, applyDeferredHealAllocation, targetDealAbilityFor, cinematicTargetDealCandidates, applyChosenTargetDeal, effectiveDealAbilityFor, cinematicDealCandidates, destroyAbilityFor, cinematicDestroyCandidates, applyChosenDestroy, gainTriangleAbilityFor, cinematicTriangleGroundGainTypes } from './cinematicTactics';
+import { recycleCinematicDeck, takeCinematicPrevent, cinematicSelectOptions, applyCinematicAbility, resolveCinematicEndOfRound, resolveCinematicRetreatTriggers, isCancelCard, isEscapePlanAbility, restageTheater, applyDeferredCinematicHeals, applyDeferredHealAllocation, targetDealAbilityFor, cinematicTargetDealCandidates, applyChosenTargetDeal, effectiveDealAbilityFor, cinematicDealCandidates, destroyAbilityFor, cinematicDestroyCandidates, applyChosenDestroy, gainTriangleAbilityFor, cinematicTriangleGroundGainTypes } from './cinematicTactics';
 
 function other(s: Side): Side { return s === 'Rebel' ? 'Empire' : 'Rebel'; }
 
@@ -3144,18 +3144,44 @@ export function resolveReadyForActionLeaderPick(
   return { ok: true };
 }
 
+/** The tactic choice `side` may already make while the OTHER side is the one
+ *  being asked (#929), or null. RoE p.9: "Each player simultaneously chooses 1
+ *  tactic card ... and places it facedown." The engine asks one side at a time,
+ *  which at a table is only bookkeeping but online made the second player wait
+ *  for the first. Not open for an extra card (played after the reveal), nor
+ *  under Good Intel (the Empire picks after seeing the Rebel's card). Pure. */
+export function earlyCinematicSelect(
+  G: GameState, side: Side,
+): Extract<NonNullable<GameState['pendingChoice']>, { kind: 'CinematicTacticSelect' }> | null {
+  const pc = G.pendingChoice;
+  const c = G.pendingCombat;
+  if (!c || pc?.kind !== 'CinematicTacticSelect' || pc.extra || pc.side === side) return null;
+  if (c.flags?.goodIntelActive) return null;
+  const key = `${side}:${pc.theater}:${pc.round}`;
+  if (key in (c.cinematicSelections ?? {}) || c.cinematicTacticDoneThisRound?.includes(key)) return null;
+  // cinematicSelectOptions may recycle a spent deck, so it runs on a copy.
+  const copy: GameState = { ...G, rebel: { ...G.rebel }, empire: { ...G.empire }, turnLog: [] };
+  const options = cinematicSelectOptions(copy, c, side, pc.theater);
+  if (options.length === 0) return null;
+  return { kind: 'CinematicTacticSelect', side, theater: pc.theater, round: pc.round, early: true, options };
+}
+
 /** Resolve a CINEMATIC tactic-card selection (RoE p.9). `cardId === null`
  *  skips (play no card this theatre this round). Otherwise the chosen card's
  *  primary (useTop) or secondary ability resolves and the card is discarded.
  *  Marks the (side, theatre, round) sub-step done and re-enters runCombat,
  *  which moves to the next side or the dice attacks. */
 export function resolveCinematicTacticSelect(
-  G: GameState, cardId: string | null, useTop: boolean
+  G: GameState, cardId: string | null, useTop: boolean, side?: Side
 ): { ok: boolean; reason?: string } {
-  const pc = G.pendingChoice;
-  if (!pc || pc.kind !== 'CinematicTacticSelect') return { ok: false, reason: 'no-pending' };
+  const asked = G.pendingChoice;
+  if (!asked || asked.kind !== 'CinematicTacticSelect') return { ok: false, reason: 'no-pending' };
   const c = G.pendingCombat;
   if (!c) return { ok: false, reason: 'no-pending-combat' };
+  // Online, the side that was NOT asked first may pick at the same time (#929).
+  const early = side && side !== asked.side ? earlyCinematicSelect(G, side) : null;
+  if (side && side !== asked.side && !early) return { ok: false, reason: 'not-your-choice' };
+  const pc = early ?? asked;
   if (cardId !== null) {
     const opt = pc.options.find((o) => o.cardId === cardId);
     if (!opt) return { ok: false, reason: `not-an-option:${cardId}` };
@@ -3217,6 +3243,12 @@ export function resolveCinematicTacticSelect(
     selection = null; // genuinely no card available even after recycle
   }
   (c.cinematicSelections ??= {})[key] = selection;
+  // An early pick only waits: the side asked first still has to choose, and
+  // runTheater skips the prompt for a side whose pick is already stored.
+  if (early) {
+    recycleCinematicDeck(G, pc.side, pc.theater); // what its own prompt would have done
+    return { ok: true };
+  }
   G.pendingChoice = undefined;
   runCombat(G);
   return { ok: true };

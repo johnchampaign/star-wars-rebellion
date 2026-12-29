@@ -108,7 +108,7 @@ function dispatch(G: GameState, a: RebellionAction, actor: Side): Result {
     case 'resolveSuperlaserLoyaltyPick':         return phases.resolveSuperlaserLoyaltyPick(G, a.systemId);
     case 'resolveDrawThemOutPick':               return phases.resolveDrawThemOutPick(G, a.leaderId);
     case 'resolveDestroyedSystemCull':           return phases.resolveDestroyedSystemCull(G, a.instanceIds);
-    case 'resolveCinematicTacticSelect':         return combat.resolveCinematicTacticSelect(G, a.cardId, a.useTop);
+    case 'resolveCinematicTacticSelect':         return combat.resolveCinematicTacticSelect(G, a.cardId, a.useTop, actor);
     case 'resolveCinematicReroll':               return combat.resolveCinematicReroll(G, a.indices);
     case 'resolveCinematicHeal':                 return combat.resolveCinematicHeal(G, a.allocation);
     case 'resolveCinematicDeferredHeal':         return combat.resolveCinematicDeferredHeal(G, a.allocation);
@@ -287,7 +287,8 @@ export const rebellionAdapter: GameAdapter<GameState, RebellionAction, Side> = {
     // setupDeployUnit needs the unit to still be pending, setupUndoDeployUnit
     // needs it to actually be on the board.
     if (state.phase === 'Setup') return true;
-    return currentActor(state) === actor;
+    // Cinematic tactic cards are chosen simultaneously (#929).
+    return currentActor(state) === actor || combat.earlyCinematicSelect(state, actor) !== null;
   },
 
   // currentActor already resolves choice owners (incl. opposition/combat

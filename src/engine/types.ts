@@ -875,6 +875,9 @@ export type ChoiceRequest =
       // Confrontation) — resolved immediately, outside the simultaneous
       // collect-then-resolve ordering used for each side's first card.
       extra?: boolean;
+      // Online view only, never in the real state: the opponent has been asked
+      // first, and this seat may pick at the same time (earlyCinematicSelect).
+      early?: boolean;
       // RoE "Good Intel": when the Empire holds it, the Rebel chooses+reveals
       // its tactic first, then the Empire picks knowing the Rebel's card. This
       // carries the Rebel's already-revealed selection so the Empire's modal

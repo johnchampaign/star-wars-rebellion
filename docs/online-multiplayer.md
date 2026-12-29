@@ -141,6 +141,11 @@ Refresh report, notices addressed to them, and the probe under an armed card.
 four AI games. **A new GameState field holding card ids must be added to
 `redactStateForViewer`** — the spread copies it to both seats by default.
 
+One exception: cinematic tactic cards are chosen simultaneously (#929). While one side
+is being asked, the other is sent its OWN `CinematicTacticSelect` marked `early`
+(`earlyCinematicSelect` in `combat.ts`) and may submit it. `currentActorOf` keeps the
+clock on the side asked first. Good Intel and extra cards stay sequential.
+
 The turn log is redacted per entry (`logEntryVisibleTo`, default-deny).
 
 ## Per-seat mission set (RoE p.2)

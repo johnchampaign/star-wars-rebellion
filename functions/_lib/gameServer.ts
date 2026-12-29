@@ -961,7 +961,13 @@ export function currentActorOf(v: { you?: string; yourTurn: boolean; gameOver: b
   // currentPlayer survive redaction.
   if (v.view?.phase === 'Setup') return rebellionAdapter.currentActor(v.view);
   const you = v.you as Side;
-  return v.yourTurn ? you : you === 'Rebel' ? 'Empire' : 'Rebel';
+  const opp: Side = you === 'Rebel' ? 'Empire' : 'Rebel';
+  // An early tactic pick (#929) is open to `you`, but the game is still on the
+  // opponent's clock. Calling it yours would restart the clock on every poll
+  // and leave an AI opponent unasked.
+  const pc = v.view?.pendingChoice;
+  if (pc?.kind === 'CinematicTacticSelect' && pc.early) return opp;
+  return v.yourTurn ? you : opp;
 }
 
 export function json(data: unknown, status = 200): Response {

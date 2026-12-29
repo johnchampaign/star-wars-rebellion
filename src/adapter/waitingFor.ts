@@ -30,6 +30,15 @@ export function waitingFor(G: GameState, owner: Side): string {
     case 'ArmedCardRevealOffer':
       return `decide whether to use “${G.catalog.actions[pc.cardId]?.name ?? 'an armed card'}”`;
     case 'OpposeMission': return `decide whether to oppose ${mission(pc.missionId)}`;
+    // Early Promotion / Rebel Extremist (#937). Drawing one plays it at once: it
+    // is already faceup in the discard pile while its owner decides.
+    case 'StartingCardBranch':
+      return `resolve “${G.catalog.actions[pc.cardId]?.name ?? 'an action card'}”`;
+    case 'Choice':
+      if (pc.tag === 'early-promotion-place') return 'resolve “Early Promotion”';
+      break;
+    // Can't be declined, and the ring shows on its leader a moment later.
+    case 'AttachRingPick': return 'choose a leader for an attachment ring';
     // Refresh steps everyone goes through.
     case 'BuildPick': return 'choose which units to build';
     case 'DeployUnitPick': return 'deploy units';
