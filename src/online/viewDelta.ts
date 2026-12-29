@@ -18,7 +18,7 @@
 // params (an older cached page, other routes) gets the whole view unchanged.
 //
 // The log check is position-plus-identity because the redacted log is NOT
-// simply append-only: once the Rebel base is revealed, entries that were hidden
+// simply append-only: an undo (#934) cuts entries off its end, and once the Rebel base is revealed, entries that were hidden
 // from a viewer appear earlier in their log and shift every later position.
 
 import type { GameState, GameCatalog } from '../engine/types';
@@ -26,8 +26,8 @@ import type { GameState, GameCatalog } from '../engine/types';
 type LogEntry = GameState['turnLog'][number];
 
 /** Identifies one stored log entry. `seq` is its index in the full log when it
- *  was written (unique and never reused: the log is append-only); kind and the
- *  server's timestamp guard against anything unexpected. */
+ *  was written; kind and the server's timestamp tell it from the entry that takes
+ *  the same place after an undo (#934). */
 export function logEntryKey(e: LogEntry | undefined): string {
   if (!e) return '';
   return `${e.seq}:${e.kind}:${(e as { at?: number }).at ?? ''}`;

@@ -31,6 +31,7 @@ import { rebellionAdapter } from '../../src/adapter/rebellionAdapter';
 import { makeRebellionCodec } from '../../src/adapter/codec';
 import { buildCatalog, createGame, rebuildMissionDeck, type DataBundle } from '../../src/engine/setup';
 import { stampLogFrom } from '../../src/engine/log';
+import { askUndo, closeUndo, forgetSteps, restoreFor } from '../../src/adapter/undo';
 import { resignGame } from '../../src/engine/phases';
 import { stepOnce } from '../../src/play/randomAI';
 
@@ -567,10 +568,13 @@ export function newInitialState(
   dataBundle: DataBundle,
   aiSide?: Side,
   expansion?: Partial<import('../../src/types').ExpansionConfig>,
+  undo?: boolean,
 ): GameState {
   const seed = Math.floor(Math.random() * 2 ** 31);
   const state = createGame(dataBundle, { seed, autoSetupUnits: false, expansion });
   if (aiSide) state.aiSides = [aiSide];
+  // Take-backs need an opponent who can agree to them (#934).
+  else if (undo) state.undoRule = 'ask';
   // Per-seat mission set (RoE p.2): in an online game each HUMAN seat picks its
   // own set the first time it enters (see setSeatMissionSet + the OnlinePlay
   // chooser), so both human seats start UNLOCKED. An AI seat has no one to
@@ -901,6 +905,7 @@ export function setSeatAI(store: SnapshotStore, codec: Codec<GameState>, gameId:
     if (!set.has(side)) s.aiTakeovers = [...new Set<Side>([...(s.aiTakeovers ?? []), side])];
     set.add(side);
     s.aiSides = [...set];
+    forgetSteps(s);
     runServerAI(s);
     return true;
   });
@@ -930,6 +935,57 @@ export function claimVictory(store: SnapshotStore, codec: Codec<GameState>, game
  *  as a resignation like the hotseat AI's (#677). */
 export function forfeitGame(store: SnapshotStore, codec: Codec<GameState>, gameId: string, loser: Side): Promise<boolean> {
   return mutateStored(store, codec, gameId, (s) => resignGame(s, loser, ['forfeit']).ok);
+}
+
+export type UndoRequestBody =
+  | { op: 'ask'; count: number }
+  | { op: 'allow' | 'refuse' | 'withdraw'; to: number };
+
+/** Ask for, allow, refuse or withdraw a take-back (#934, src/adapter/undo.ts).
+ *  Returns why not, or null once stored. Allowing writes the earlier position as
+ *  a NEW snapshot, so a move submitted at the same moment conflicts on the turn
+ *  number instead of being lost. `to` names the request being answered: a page
+ *  that is behind can't allow a different one. */
+export async function undoMove(
+  store: SnapshotStore, codec: Codec<GameState>, gameId: string, side: Side, body: UndoRequestBody,
+): Promise<string | null> {
+  const latest = await store.getLatest(gameId);
+  if (!latest) return 'unknown game';
+  let state = decodeSnapshot(codec, latest.state);
+  if (state.undoRule !== 'ask') return 'This game was created without undo.';
+  if (state.isGameOver) return 'The game is over.';
+  if (body.op === 'ask') {
+    const r = askUndo(state, side, body.count);
+    if (!r.ok) return r.reason!;
+  } else {
+    const req = state.undoRequest;
+    if (!req || req.to !== body.to) return 'There is no undo request to answer.';
+    if (body.op !== 'allow') {
+      const r = closeUndo(state, side, body.op);
+      if (!r.ok) return r.reason!;
+    } else {
+      if (req.by === side) return 'Only your opponent can allow it.';
+      const rows = await store.getHistory(gameId);
+      let earlier: GameState | undefined;
+      for (let i = rows.length - 1; i >= 0 && !earlier; i--) {
+        if (rows[i].turn >= latest.turn) continue;
+        const s = decodeSnapshot(codec, rows[i].state);
+        if ((s.undoHead ?? 0) === req.to) earlier = s;
+      }
+      if (!earlier) return 'That position is no longer stored, so it can’t be restored.';
+      state = restoreFor(earlier, state, Date.now());
+    }
+  }
+  await store.putSnapshot(gameId, { turn: latest.turn + 1, state: encodeSnapshot(codec, state) });
+  return null;
+}
+
+/** Tell both pages to refresh now rather than at their next poll. */
+export async function pingMoved(env: Env, gameId: string, turn: number): Promise<void> {
+  try {
+    await new SupabaseBroadcaster({ supabaseUrl: env.SUPABASE_URL!, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY! })
+      .gameMoved(gameId, { turn });
+  } catch { /* the poll covers it */ }
 }
 
 /** Online per-seat mission-set choice (RoE p.2). A human seat picks its own set

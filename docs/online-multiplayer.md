@@ -171,6 +171,31 @@ The Setup-phase gate is the safety window: mission cards aren't used until
 Assignment, and the game can't leave Setup until both humans engage. Verified by
 `scripts/verify-online-mission-set.mts` + `scripts/test-online-per-seat-mission-set.mjs`.
 
+## Undo (opt-in per game, #934)
+
+Off unless the creator ticks "Allow undo, if the opponent agrees" in the lobby
+(`undoRule: 'ask'` in the state; never set when the AI holds a seat). The rules
+are in `src/adapter/undo.ts`; the route is `POST /api/games/:id/undo` with
+`{op:'ask',count}` or `{op:'allow'|'refuse'|'withdraw',to}`.
+
+- The adapter records every step in `undoTrail` and marks it final when it was
+  played (`whyFinal`): the random state changed, a deck or hidden hand lost a
+  card, something about the base was learned (including an Empire landing that
+  finds no base), or either seat's view shows a card it didn't before. It
+  compares states rather than listing actions, so new cards are covered. In
+  doubt it says final.
+- A player may ask for their own latest steps, back to the first final one or
+  the opponent's last step. Playing on by either side drops the request. A
+  refused or withdrawn request can't be repeated until another step is played.
+- Allowing finds the stored snapshot whose `undoHead` is the step before
+  (`snapshotHistory` keeps 20) and writes it as a NEW snapshot. Step ids are
+  never reused, so an abandoned position can't be picked by mistake.
+- The trail names face-down missions, so it is never in a view; each seat gets
+  `undoOffer` (its own steps) and the request, worded for both.
+- No email is sent for a request. The opponent sees it when they next look.
+
+Verify with `scripts/test-online-undo-934.mjs`.
+
 ## vs-AI and the abandonment flow
 
 The server can drive a seat with the existing heuristic AI

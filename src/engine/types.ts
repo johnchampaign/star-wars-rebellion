@@ -2221,6 +2221,11 @@ export type MissionResolution = {
 
 // ---------- Game state ----------
 
+/** Why a step can't be taken back: dice or a shuffle, a card drawn or looked at,
+ *  news about the base, something hidden shown, or the game ended. */
+export type UndoFinalReason = 'dice' | 'cards' | 'base' | 'shown' | 'over';
+export type UndoStep = { id: number; prev: number; side: Side; label: string; pub: string; stop?: UndoFinalReason };
+
 export type LogEntry = {
   /** Monotonic append index (turnLog position at write time) — stable ordering
    *  and cross-reference key for analyzers. Optional: absent on logs written
@@ -2533,6 +2538,22 @@ export type GameState = {
    *  even if they return — so a game that began between two people is still
    *  known as one while the AI plays a seat (reports hide secrets, #865). */
   aiTakeovers?: Side[];
+
+  // Online take-backs (#934, src/adapter/undo.ts). Metadata of the online
+  // server; the engine never reads it. No undoRule = no undo (every game made
+  // before this existed, and every game against the AI).
+  undoRule?: 'ask';
+  /** The latest steps played, oldest first. Server only: never in a view. */
+  undoTrail?: UndoStep[];
+  /** Last step id handed out / the last step in THIS position. Server only. */
+  undoSeq?: number;
+  undoHead?: number;
+  /** An open request: `by` asks to go back to the position after step `to`. */
+  undoRequest?: { by: Side; to: number; steps: string[] };
+  /** undoHead of the position a request was refused or withdrawn in. */
+  undoRefusedAt?: number;
+  /** Views only: what this seat may ask to take back, newest first. */
+  undoOffer?: { steps: string[]; blocked?: UndoFinalReason | 'ai' | 'opponent' | 'refused' | 'none' };
 
   // Determinism
   rng: SeededRngState;

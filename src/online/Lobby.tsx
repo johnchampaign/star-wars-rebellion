@@ -21,6 +21,7 @@ export default function Lobby({ onClose }: { onClose?: () => void }) {
   // 'pvp' = two humans; otherwise the AI plays the opposite side to the human.
   const [mode, setMode] = useState<'pvp' | 'human-rebel' | 'human-empire'>('pvp');
   const [expansion, setExpansion] = useState<ExpansionConfig>(() => resolveExpansion({}));
+  const [undo, setUndo] = useState(false);
   const patchExpansion = (patch: Partial<ExpansionConfig>) =>
     setExpansion((c) => {
       // Disabled→enabled re-seeds the on-defaults; otherwise merge in place.
@@ -42,7 +43,7 @@ export default function Lobby({ onClose }: { onClose?: () => void }) {
       const r = await fetch('/api/games', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ emails, aiSide, expansion }),
+        body: JSON.stringify({ emails, aiSide, expansion, undo: undo && !aiSide }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
@@ -166,6 +167,20 @@ export default function Lobby({ onClose }: { onClose?: () => void }) {
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {!result && !aiSide && (
+        <div style={{ marginBottom: 16, maxWidth: 460 }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#e8e6f2', fontSize: 14 }}>
+            <input type="checkbox" checked={undo} onChange={(e) => setUndo(e.target.checked)} />
+            Allow undo, if the opponent agrees
+          </label>
+          <div style={{ marginTop: 4, color: '#778', fontSize: 12, lineHeight: 1.4 }}>
+            A player can ask to take back their latest steps, and the other player allows or refuses.
+            Nothing can be taken back once dice were rolled, a card was drawn, or something hidden was
+            shown. This can’t be changed after the game is created.
+          </div>
         </div>
       )}
 

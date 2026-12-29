@@ -1621,6 +1621,8 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
       aiActivitySeenIdxRef.current = Gn.turnLog.length;
       return;
     }
+    // An undo (#934) shortens the log; what follows it is new again.
+    if (aiActivitySeenIdxRef.current > Gn.turnLog.length) aiActivitySeenIdxRef.current = Gn.turnLog.length;
     if (aiActivitySeenIdxRef.current >= Gn.turnLog.length) return;
     const summary = summarizeAiActions(Gn, aiActivitySeenIdxRef.current, ai);
     aiActivitySeenIdxRef.current = Gn.turnLog.length;
@@ -9022,7 +9024,16 @@ const UNIT_ABBREV: Record<string, string> = {
   'airspeeder': 'AS',
   'shield-generator': 'SG',
   'ion-cannon': 'IC',
+  'interdictor': 'INT',
+  'nebulon-b-frigate': 'NB',
 };
+/** Ships whose map token carries its letters: the big ones, which are hard to
+ *  tell apart at map size (#932). Fighters and the Death Star are not. */
+const SHIP_LABEL_TYPES: ReadonlySet<string> = new Set([
+  'assault-carrier', 'star-destroyer', 'super-star-destroyer', 'interdictor',
+  'corellian-corvette', 'rebel-transport', 'mon-cala-cruiser', 'nebulon-b-frigate',
+]);
+const SHIP_LABEL_PX = 8;
 
 function UnitCluster({ centerX, centerY, groups, iconSize, maxWidth }: {
   centerX: number; centerY: number;
@@ -9071,6 +9082,19 @@ function UnitCluster({ centerX, centerY, groups, iconSize, maxWidth }: {
               x={ix} y={iy}
               width={iconSize} height={iconSize}
             />
+            {/* Ships look alike this small, so each carries its letters (#932). */}
+            {SHIP_LABEL_TYPES.has(g.typeId) && (
+              <text
+                className="map-ship-label"
+                x={ix + 1} y={iy + SHIP_LABEL_PX - 1.5}
+                style={{
+                  fill: '#fff', fontSize: SHIP_LABEL_PX, fontWeight: 800, pointerEvents: 'none',
+                  stroke: '#000', strokeWidth: 2, strokeLinejoin: 'round', paintOrder: 'stroke',
+                }}
+              >
+                {abbrev}
+              </text>
+            )}
             {/* Count badge — always show, even for count=1, so single units
              *  on the strict-deploy map don't appear as just an empty
              *  square (#18). Count is the only way to distinguish "1
@@ -15093,7 +15117,9 @@ function UnitKeyModal({ G, unitStyle, onClose }: {
                     style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : '—'}
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 12, color: '#e8e8ea', fontWeight: 600 }}>{t.name}</div>
+                  <div style={{ fontSize: 12, color: '#e8e8ea', fontWeight: 600 }}>
+                    {t.name}{SHIP_LABEL_TYPES.has(t.id) && <span style={{ color: '#ffd54a' }}> — {UNIT_ABBREV[t.id]} on the map</span>}
+                  </div>
                   <div style={{ fontSize: 10, color: '#9aa3ad' }}>
                     {shapeGlyph(t.tier)} {t.tier ?? '?'} · {t.theater}
                     {' · '}HP {t.health.value}{t.health.color ? ` (${t.health.color})` : ''}

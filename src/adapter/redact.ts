@@ -39,6 +39,7 @@ import { ownDeckLists } from '../engine/ownDecks';
 import { pendingChoiceOwner } from '../engine/choiceOwner';
 import { waitingFor } from './waitingFor';
 import { earlyCinematicSelect } from '../engine/combat';
+import { undoOffer } from './undo';
 
 /** Sentinel that replaces a hidden card/system id. Distinct enough that the UI
  *  and tests can detect "this was redacted". */
@@ -104,6 +105,8 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   // and every unit it (or a mission) moves are things both players watch
   // happen; the opponent's board cue draws its routes from these.
   'activate-system', 'move-unit',
+  // Both players agreed to it (#934).
+  'move-undone',
 ]);
 
 /** Log kinds whose CONTENT is derived from where the Rebel base is: the base
@@ -335,6 +338,10 @@ export function redactStateForViewer(state: GameState, viewer: Side | null): Gam
     pendingArmedReveals: G.pendingArmedReveals && viewer !== 'Empire'
       ? { ...G.pendingArmedReveals, remaining: G.pendingArmedReveals.remaining.map(hideArmedProbe) }
       : G.pendingArmedReveals,
+    // Undo (#934): the trail names face-down missions and held cards, so each
+    // seat gets only what it may ask for itself. The request is worded for both.
+    undoTrail: undefined, undoSeq: undefined, undoHead: undefined, undoRefusedAt: undefined,
+    undoOffer: viewer ? undoOffer(state, viewer) : undefined,
     // The viewer's own remaining cards, never in draw order (#922).
     ownDeckLists: viewer ? ownDeckLists(state, viewer) : undefined,
     // The base location, until it is revealed to all.

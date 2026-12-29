@@ -201,6 +201,7 @@ formats to `{ meta, humanSide, winner, events, snapshots, final }`.
 | `mission-return-to-hand` | — | `{"missionId":"build-alliance","onFail":false}` | src/engine/combat.ts, src/engine/phases.ts |
 | `mission-roll` | Contested mission dice resolution. | `{"missionId":"build-alliance","skill":"diplomacy","attacker":{"dice":3,"successes":4,"portrait":0,"landoBonus"` | src/engine/phases.ts |
 | `mission-unopposed` | Mission auto-succeeded unopposed. | `{"missionId":"public-uprising","result":"auto-success"}` | src/engine/phases.ts |
+| `move-undone` | Online only: `side` took back its last `steps` steps with the opponent's agreement (#934). The entries of those steps are gone from the log. | `{"steps":1}` | src/adapter/undo.ts |
 | `move-unit` | One unit moved (self-contained: id + typeId + from/to). | `{"unit":"u1001701","typeId":"corellian-corvette","from":"mygeeto","to":"dantooine"}` | src/engine/mechanics.ts |
 | `noble-sacrifice-applied` | — | `{"explanation":"Noble Sacrifice — Obi-Wan eliminated for +1 reputation."}` | src/engine/phases.ts |
 | `noble-sacrifice-skipped` | — | `(not seen in corpus or sample game)` | src/engine/phases.ts |

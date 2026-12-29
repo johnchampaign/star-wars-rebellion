@@ -13,6 +13,7 @@ import {
 import { subscribeSupabaseRealtime } from 'digital-boardgame-framework/client/realtime';
 import { makeGameClient } from './gameClient';
 import TurnReminders from './TurnReminders';
+import { UndoPanel } from './UndoPanel';
 import PlayTab from '../play/PlayTab';
 import { reputationGap } from '../play/reputationGap';
 import { waitingFor } from '../adapter/waitingFor';
@@ -119,10 +120,12 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
     if (yourTurn || gameOver) setOppAbandoned(false);
   }, [yourTurn, gameOver]);
 
-  async function abandonAction(kind: 'takeover' | 'claim' | 'forfeit') {
+  async function abandonAction(kind: 'takeover' | 'claim' | 'forfeit' | 'undo', body?: object) {
     setBusy(true); setActErr(null);
     try {
-      const r = await fetch(`/api/games/${encodeURIComponent(gameId)}/${kind}?t=${encodeURIComponent(token)}`, { method: 'POST' });
+      const r = await fetch(`/api/games/${encodeURIComponent(gameId)}/${kind}?t=${encodeURIComponent(token)}`, {
+        method: 'POST', ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
       await refresh();
@@ -270,6 +273,10 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
           </div>
           {actErr && <pre style={errBox}>{actErr}</pre>}
         </div>
+      )}
+
+      {view.undoRule === 'ask' && !gameOver && (you === 'Rebel' || you === 'Empire') && (
+        <UndoPanel view={view} you={you} busy={busy} send={(body) => void abandonAction('undo', body)} />
       )}
 
       {/* The board below is the input surface (its own pass/done/assign
