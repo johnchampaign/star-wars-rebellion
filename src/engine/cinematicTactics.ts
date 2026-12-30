@@ -581,6 +581,19 @@ export function pickBestCinematicPlay(
   return best ? { cardId: best.cardId, useTop: best.useTop } : null;
 }
 
+/** The `n` cards of `cardIds` worth most to `side` right now, for the AI taking
+ *  cards back from its discard pile. */
+export function bestCinematicCards(
+  G: GameState, c: CombatState, side: Side, theater: Theater, cardIds: string[], n: number,
+): string[] {
+  const value = (id: string) => {
+    const [top, bottom] = ABILITIES[id] ?? [];
+    return Math.max(top && topUsable(G, c, side, theater, id) ? abilityValue(G, c, side, theater, top) : 0,
+      bottom ? abilityValue(G, c, side, theater, bottom) : 0);
+  };
+  return [...cardIds].sort((a, b) => value(b) - value(a)).slice(0, n);
+}
+
 /** Apply a chosen advanced-card ability (top/bottom) and discard the card.
  *  `isExtra` marks a card played as a SECOND card via an "extra card" effect:
  *  per the RoE rulebook such a card can neither contain a cancelling effect nor

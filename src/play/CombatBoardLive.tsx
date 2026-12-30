@@ -13,7 +13,7 @@ import * as _combat from '../engine/combat';
 import { makeOnlineCombat } from '../online/onlineEngine';
 import type { RebellionAction } from '../adapter/rebellionAction';
 import { stepOnce as aiStepOnce } from './randomAI';
-import { playedTacticsForCombat, playedCombatActionsForCombat } from './combatTacticsStrip';
+import { playedTacticsForCombat, playedCombatActionsForCombat, shieldGeneratorDrawForCombat } from './combatTacticsStrip';
 import { vmodAssetUrl, CARD_IMAGE_BASE, UNIT_IMAGE_BASE } from '../data/loadAssets';
 import { unitImageUrl, getUnitStyle } from './unitImages';
 import { cinematicTopConditionNote } from '../engine/cinematicTactics';
@@ -203,6 +203,8 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
   // Start-of-Combat action cards (Baze's Loyalty, Fully Operational, …) and
   // what they destroyed before the dice came out (#801).
   const playedActions = playedCombatActionsForCombat(G);
+  // Often there is nothing to choose, so say what the Shield Generator did (#940).
+  const shieldDraw = shieldGeneratorDrawForCombat(G);
 
   // Current decision (if any) and which side owns it.
   const pc = G.pendingChoice;
@@ -535,6 +537,17 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
               {p.note && <span style={{ color: '#9a9a9e', fontSize: 11, marginLeft: 5 }}>({p.note})</span>}
             </span>
           ))}
+        </div>
+      )}
+
+      {shieldDraw && (
+        <div style={{ marginTop: 6, fontSize: 12 }}>
+          <span style={{ color: '#888' }}>Shield Generator:</span>{' '}
+          {shieldDraw.cards.length > 0
+            ? <>the Rebel took back {shieldDraw.cards.map((id, i) => (
+              <span key={id}>{i > 0 && ', '}<CardHover G={G} cardId={id}>{G.catalog.tactics[id]?.name ?? id}</CardHover></span>
+            ))} this round</>
+            : <>the Rebel drew {shieldDraw.count} ground tactic {shieldDraw.count === 1 ? 'card' : 'cards'} this round</>}
         </div>
       )}
 
@@ -2358,8 +2371,10 @@ function MoreDangerousRetrievePanel({ G, choice, onPersist }: {
   return (
     <div>
       <div style={{ fontSize: 13, marginBottom: 6 }}>
-        <b><CardHover G={G} cardId={choice.cardId}>{G.catalog.actions[choice.cardId]?.name ?? choice.cardId}</CardHover>:</b> pick {choice.count} of your
-        discarded {choice.theater} tactic cards to return to your deck.
+        {choice.cardId === 'shield-generator'
+          ? <><b>Shield Generator:</b> before ground tactic cards are chosen this round, </>
+          : <><b><CardHover G={G} cardId={choice.cardId}>{G.catalog.actions[choice.cardId]?.name ?? choice.cardId}</CardHover>:</b> </>}
+        pick {choice.count} of your discarded {choice.theater} tactic cards to return to your deck.
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
         {choice.candidates.map((cid, i) => (

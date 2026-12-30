@@ -15089,7 +15089,7 @@ function unitAttackText(t: { attack: { red: number; black: number; green: number
 /** Special-unit ability descriptions for the unit key (player request #210).
  *  Text condensed from the rules reference / faction sheets / RoE rulebook. */
 const UNIT_ABILITY_TEXT: Record<string, string> = {
-  'shield-generator': 'Structure (immobile). At the start of each ground battle step, draw 1 ground tactic card.',
+  'shield-generator': 'Structure (immobile). At the start of each ground battle step, draw 1 ground tactic card (with cinematic combat: take 1 ground card of your choice back from your discard pile).',
   'ion-cannon': 'Structure (immobile). During each space battle step, your opponent rolls 2 fewer red dice.',
   'golan-arms-turret': 'Structure (immobile). Unlike other structures it actively fights in ground combat (green dice) and is not destroyed just for being your only ground unit left.',
   'interdictor': 'Rebel units cannot retreat from a system containing an Interdictor (and Rebel retreat abilities are blocked there). Applies until all Interdictors in the system are destroyed.',

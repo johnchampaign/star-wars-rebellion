@@ -1466,6 +1466,8 @@ export type ChoiceRequest =
       // cards OF HIS CHOICE from his discard pile and returns them to his
       // deck" (#449). Posted when the chosen theater's cinematic discard holds
       // more than 3 retrievable cards; the player picks which 3 come back.
+      // Also posted for the Shield Generator's draw (#940), with cardId
+      // 'shield-generator' (a unit, not an action card).
       kind: 'MoreDangerousRetrievePick';
       side: Side;
       cardId: string;
@@ -1742,6 +1744,9 @@ export type CombatState = {
   // Which (side, theatre) cinematic tactic sub-steps have been resolved this
   // round, so re-entry doesn't replay them.
   cinematicTacticDoneThisRound?: string[]; // entries like 'Rebel:space'
+  // Shield Generator draws still owed for the ground battle step that has just
+  // begun: one per Shield Generator, cleared as they are taken (#940).
+  shieldGeneratorDraws?: number;
   // RoE Cinematic "resolve attacks first" (Energy Shield / Armored Position /
   // Draw Their Fire / Planetary Shield secondaries): the named side attacks
   // FIRST in that theatre for the rest of the combat (overrides the default

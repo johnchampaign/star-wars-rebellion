@@ -89,6 +89,8 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   'cinematic-tactic-play', 'cinematic-tactic-cancelled', 'cinematic-tactic-no-ability',
   'cinematic-reroll', 'cinematic-prevent-applied', 'cinematic-remove-damage',
   'cinematic-shield-absorb',
+  // Cards taken back come from a faceup pile; a base-game draw logs only a count (#940).
+  'shield-generator-draw',
   'destroy-unit', 'assault-destroy', 'destroy-up-to-health',
   // Loyalty / subjugation / reputation.
   'gain-loyalty', 'lose-loyalty', 'remove-loyalty', 'subjugated',

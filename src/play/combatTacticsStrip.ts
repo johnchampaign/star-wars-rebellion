@@ -109,6 +109,22 @@ export function playedTacticsForCombat(G: GameState): PlayedTactic[] {
   return sys ? playedTacticsFor(G.turnLog, sys) : [];
 }
 
+/** What the Shield Generator gave the Rebel at the start of this round's ground
+ *  battle step (#940), or null. `cards` is empty in the base game, where the
+ *  drawn cards are the Rebel's secret. */
+export function shieldGeneratorDrawForCombat(G: GameState): { count: number; cards: string[] } | null {
+  const c = G.pendingCombat;
+  if (!c) return null;
+  for (let i = G.turnLog.length - 1; i >= 0; i--) {
+    const e = G.turnLog[i];
+    if (e.kind === 'combat-begin') return null;
+    if (e.kind !== 'shield-generator-draw') continue;
+    const p = e.payload as { systemId?: string; round?: number; count?: number; retrieved?: string[] };
+    return p.systemId === c.systemId && p.round === c.round ? { count: p.count ?? 0, cards: p.retrieved ?? [] } : null;
+  }
+  return null;
+}
+
 export interface PlayedCombatAction {
   side: Side;
   card: string;

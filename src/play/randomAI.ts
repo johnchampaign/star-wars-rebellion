@@ -24,7 +24,7 @@ import * as phases from '../engine/phases';
 import * as combat from '../engine/combat';
 import { unitsAvailableInSupply } from '../engine/mechanics';
 import { PROJECT_ONLY_UNIT_IDS } from '../engine/units';
-import { pickBestCinematicPlay, rebelCanWipeEmpireGround } from '../engine/cinematicTactics';
+import { bestCinematicCards, pickBestCinematicPlay, rebelCanWipeEmpireGround } from '../engine/cinematicTactics';
 import { missionTargets, missionRevealIsPointless, baseCouldBeAt } from '../engine/missionTargets';
 // Re-exported so existing callers/tests that import it from the AI module keep
 // working now that the canonical definition lives in the engine (#304).
@@ -5661,8 +5661,13 @@ function stepOnceInner(G: GameState, side: Side): boolean {
     return combat.resolveMoreDangerousTheaterPick(G, theater).ok;
   }
   if (G.pendingChoice && G.pendingChoice.kind === 'MoreDangerousRetrievePick' && G.pendingChoice.side === side) {
-    // AI: retrieve the first N candidates (no per-card ranking available).
     const c = G.pendingChoice;
+    // Shield Generator (#940): a card is about to be chosen, so take back the best.
+    if (c.cardId === 'shield-generator' && G.pendingCombat) {
+      return combat.resolveMoreDangerousRetrievePick(G,
+        bestCinematicCards(G, G.pendingCombat, side, c.theater, c.candidates, c.count)).ok;
+    }
+    // At the start of combat: the first N candidates (nothing to rank against yet).
     return combat.resolveMoreDangerousRetrievePick(G, c.candidates.slice(0, c.count)).ok;
   }
   // Fully Operational: prefer highest-value Rebel ship (capital > fighter).

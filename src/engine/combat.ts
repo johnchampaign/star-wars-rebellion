@@ -733,6 +733,43 @@ function closeAbandonedTheater(G: GameState, c: CombatState, theater: Theater): 
   c.currentRoundReportIdx = undefined;
 }
 
+/** Shield Generator (#940) — "At the start of each ground battle step, draw 1
+ *  ground tactic card" (Rebel faction sheet), once per generator (RR
+ *  "Structures": "each structure provides its benefit"). With cinematic combat a
+ *  draw means taking a card OF YOUR CHOICE back from your discard pile, "resolved
+ *  immediately before players choose their ground tactic cards" (RoE p.9).
+ *  Returns true if it paused for the Rebel to choose. */
+function drawForShieldGenerators(G: GameState, c: CombatState): boolean {
+  const count = c.shieldGeneratorDraws ?? 0;
+  c.shieldGeneratorDraws = undefined;
+  if (!c.cinematic) {
+    const hand = c.attackerSide === 'Rebel' ? c.attackerHand : c.defenderHand;
+    const drawn = G.groundTacticDeck.splice(0, count);
+    hand.push(...drawn);
+    // Which cards is the Rebel's secret, so only the number is logged.
+    if (drawn.length > 0) log(G, { kind: 'shield-generator-draw', side: 'Rebel', payload: { systemId: c.systemId, round: c.round, count: drawn.length } });
+    return false;
+  }
+  recycleCinematicDeck(G, 'Rebel', 'ground'); // a deck that just ran out refills first
+  const pool = retrievableDiscards(G, 'Rebel', 'ground');
+  if (pool.length > count) {
+    G.pendingChoice = {
+      kind: 'MoreDangerousRetrievePick', side: 'Rebel', cardId: 'shield-generator', theater: 'ground', candidates: pool, count,
+    };
+    log(G, { kind: 'choice-request', side: 'Rebel', payload: {
+      kind: 'MoreDangerousRetrievePick', cardId: 'shield-generator', theater: 'ground', candidates: pool.length,
+    }});
+    return true; // resolveMoreDangerousRetrievePick takes the cards and resumes
+  }
+  if (pool.length > 0) retrieveForShieldGenerator(G, c, pool);
+  return false;
+}
+
+function retrieveForShieldGenerator(G: GameState, c: CombatState, cardIds: string[]): void {
+  retrieveCinematicDiscards(G, 'Rebel', cardIds);
+  log(G, { kind: 'shield-generator-draw', side: 'Rebel', payload: { systemId: c.systemId, round: c.round, count: cardIds.length, retrieved: cardIds } });
+}
+
 /** Begin or continue the current theater step. Returns early if a player
  *  choice is queued. Idempotent re-entry via runCombat. */
 function runTheater(G: GameState, c: CombatState, theater: Theater): void {
@@ -754,7 +791,14 @@ function runTheater(G: GameState, c: CombatState, theater: Theater): void {
       idx = c.report.rounds.length - 1;
     }
     c.currentRoundReportIdx = idx;
+    if (theater === 'ground') {
+      const n = unitsOf(G, 'Rebel', c.systemId, 'ground').filter((u) => u.typeId === 'shield-generator').length;
+      c.shieldGeneratorDraws = n || undefined;
+    }
   }
+
+  // Shield Generator: before anyone chooses a ground tactic card (#940).
+  if (theater === 'ground' && c.shieldGeneratorDraws && drawForShieldGenerators(G, c)) return; // paused for the pick
 
   // Tactic plays start with the current player (the combat's attacker).
   const tacticOrder: Side[] = [c.attackerSide, other(c.attackerSide)];
@@ -2973,10 +3017,7 @@ export function resolveMoreDangerousTheaterPick(
   // eliminated). With 3 or fewer retrievable, take them all; with more, pause
   // for the player to pick which 3.
   if (c.cinematic) {
-    const f = side === 'Rebel' ? G.rebel : G.empire;
-    const eliminated = new Set(f.cinematicTacticEliminated ?? []);
-    const pool = (f.cinematicTacticDiscard ?? []).filter((cid) =>
-      G.catalog.tactics[cid]?.theater === theater && !eliminated.has(cid));
+    const pool = retrievableDiscards(G, side, theater);
     if (pool.length > 3) {
       G.pendingChoice = {
         kind: 'MoreDangerousRetrievePick', side, cardId, theater, candidates: pool, count: 3,
@@ -3010,6 +3051,15 @@ export function resolveMoreDangerousTheaterPick(
   if (!finished) return { ok: true };
   advanceStartOfCombatAfterSideDone(G, c, batchSide);
   return { ok: true };
+}
+
+/** Discarded cinematic cards `side` may take back in `theater`; eliminated ones
+ *  never return. */
+function retrievableDiscards(G: GameState, side: Side, theater: Theater): string[] {
+  const f = side === 'Rebel' ? G.rebel : G.empire;
+  const eliminated = new Set(f.cinematicTacticEliminated ?? []);
+  return (f.cinematicTacticDiscard ?? []).filter((cid) =>
+    G.catalog.tactics[cid]?.theater === theater && !eliminated.has(cid));
 }
 
 /** Remove the given card ids (one instance each) from `side`'s cinematic
@@ -3046,6 +3096,12 @@ export function resolveMoreDangerousRetrievePick(
     if (u > (avail.get(id) ?? 0)) return { ok: false, reason: `not-retrievable:${id}` };
   }
   const side = pc.side;
+  if (pc.cardId === 'shield-generator') {
+    retrieveForShieldGenerator(G, c, cardIds);
+    G.pendingChoice = undefined;
+    runCombat(G); // back into the same ground battle step
+    return { ok: true };
+  }
   retrieveCinematicDiscards(G, side, cardIds);
   log(G, { kind: 'combat-action-card-effect', side, payload: {
     card: pc.cardId, retrieved: cardIds, theater: pc.theater,

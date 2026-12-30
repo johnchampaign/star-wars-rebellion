@@ -45,7 +45,7 @@ formats to `{ meta, humanSide, winner, events, snapshots, final }`.
 2. Run `node scripts/gen-log-registry.mjs`, then edit your kind's Description.
 3. `node scripts/test-log-registry.mjs` must pass.
 
-## Kinds (269)
+## Kinds (270)
 
 | Kind | Description | Sample payload | Emitted from |
 |---|---|---|---|
@@ -283,6 +283,7 @@ formats to `{ meta, humanSide, winner, events, snapshots, final }`.
 | `setup-deploy` | One manually-placed setup unit (unit id included). Auto-filled units are NOT evented — read the setup-complete snapshot. | `{"typeId":"death-star","systemId":"mandalore","unit":"s100358"}` | src/engine/phases.ts |
 | `setup-undeploy` | — | `{"typeId":"at-at","systemId":"corellia"}` | src/engine/phases.ts |
 | `setup-warning` | — | `(not seen in corpus or sample game)` | src/engine/phases.ts |
+| `shield-generator-draw` | The Rebel's Shield Generator draw at the start of a ground battle step, one card per generator (#940). Cinematic combat: `retrieved` names the cards taken back from the discard pile. Base game: only the count, since the drawn cards are secret. | `{"systemId":"mon-calamari","round":1,"count":1,"retrieved":["cin-rebel-ground-take-cover"]}` | src/engine/combat.ts |
 | `show-no-fear-revealed` | — | `{"systemId":"mon-calamari"}` | src/engine/phases.ts |
 | `show-no-fear-score` | — | `{"reputation":1}` | src/engine/phases.ts |
 | `skip-assignment` | — | `(not seen in corpus or sample game)` | src/engine/phases.ts |
