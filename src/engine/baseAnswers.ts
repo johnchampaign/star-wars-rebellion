@@ -6,8 +6,8 @@
 // Both players hear every one of these answers, so they are no secret between
 // the seats. They stop counting when the base moves.
 //
-// Display only. The computer players do not read this (the Empire AI reads
-// G.empireSearchedRuledOut); teaching them would need its own A/B.
+// The players' screens read this. The Empire AI reads G.empireSearchedRuledOut,
+// plus these answers when SWR_EMPIRE_ANSWERS is on (see empireAnswersRuledOut).
 
 import type { GameState, LogEntry } from './types';
 import type { SystemId } from '../types';
@@ -67,8 +67,11 @@ export function baseAnswers(G: GameState): BaseAnswer[] {
 
 /** Systems those answers rule out. */
 export function ruledOutByAnswers(G: GameState): Set<SystemId> {
+  return ruledOutBy(G, baseAnswers(G));
+}
+
+function ruledOutBy(G: GameState, answers: BaseAnswer[]): Set<SystemId> {
   const out = new Set<SystemId>();
-  const answers = baseAnswers(G);
   if (answers.length === 0) return out;
   for (const s of Object.values(G.catalog.systems)) {
     for (const a of answers) {
@@ -77,6 +80,38 @@ export function ruledOutByAnswers(G: GameState): Set<SystemId> {
     }
   }
   return out;
+}
+
+/** SWR_EMPIRE_ANSWERS (#938): the AI Empire also uses what the Rebel had to say
+ *  about the base. Without it the AI knows only the "no" answers that rule out
+ *  one system: a "yes" from Long Range Probe, either answer from Break Their Will
+ *  or Local Rumors and Homing Beacon's region all go unused, and it keeps
+ *  searching worlds it has been told are empty. OFF until its A/B is in; the
+ *  shipping rule is in docs/ab-levers.md. SWR_EMPIRE_ANSWERS=1 turns it on. */
+export const EMPIRE_ANSWERS_ENABLED: boolean = (() => {
+  try { const v = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.SWR_EMPIRE_ANSWERS; if (v === '1') return true; if (v === '0') return false; } catch { /* browser */ }
+  return false;
+})();
+
+const NONE: ReadonlySet<SystemId> = new Set<SystemId>();
+const answersMemo = new WeakMap<LogEntry[], { len: number; answers: BaseAnswer[]; out: ReadonlySet<SystemId> }>();
+/** Worlds the answers rule out, for the AI Empire; empty with the lever off. The
+ *  search asks thousands of times a move, so only new log entries are read. */
+export function empireAnswersRuledOut(G: GameState): ReadonlySet<SystemId> {
+  if (!EMPIRE_ANSWERS_ENABLED || G.rebelBaseRevealed) return NONE;
+  const log = G.turnLog ?? [];
+  let m = answersMemo.get(log);
+  if (!m || m.len > log.length) { m = { len: 0, answers: [], out: NONE }; answersMemo.set(log, m); }
+  if (m.len === log.length) return m.out;
+  let changed = false;
+  for (; m.len < log.length; m.len++) {
+    const e = log[m.len];
+    if (e.kind === 'rapid-mobilization-base-established') { changed = changed || m.answers.length > 0; m.answers = []; continue; }
+    const a = answerOf(e);
+    if (a) { m.answers.push(a); changed = true; }
+  }
+  if (changed) m.out = ruledOutBy(G, m.answers);
+  return m.out;
 }
 
 /** The answer as a sentence, the same for both players. */

@@ -42,6 +42,7 @@
 // the pre-planner scorer.
 
 import type { GameState, SystemId } from '../engine/types';
+import { empireAnswersRuledOut } from '../engine/baseAnswers';
 
 export type PlanMode = 'STAGE' | 'READY' | 'STRIKE';
 
@@ -308,9 +309,12 @@ export const SEARCH_MEMORY_ENABLED: boolean = (() => {
   return true;
 })();
 
-/** Systems the Empire has already searched since the base last moved. */
+/** Systems the Empire has already searched since the base last moved, plus the
+ *  ones the Rebel's own answers rule out (SWR_EMPIRE_ANSWERS). */
 export function empireSearchedSet(G: GameState): Set<string> {
-  return SEARCH_MEMORY_ENABLED ? new Set(G.empireSearchedRuledOut ?? []) : new Set();
+  const out = new Set<string>(SEARCH_MEMORY_ENABLED ? G.empireSearchedRuledOut ?? [] : []);
+  for (const sid of empireAnswersRuledOut(G)) out.add(sid);
+  return out;
 }
 
 export function deriveHuntTarget(G: GameState): HuntTarget | null {

@@ -34,6 +34,7 @@ import { COST_OBJECTIVES, objectiveProgress, objectiveConditionMet, objectiveRep
 // pure from public state each turn. Env-gated (SWR_EMPIRE_PLANNER=1); off by
 // default → byte-identical to the pre-planner scorer.
 import { derivePlan, deriveNarrowPlan, planSystemBonus, deployProximityScore, PLANNER_ENABLED, HUNT_OCCUPY_ENABLED, empireSearchedSet, type StrikeFleetPlan } from './empirePlanner';
+import { EMPIRE_ANSWERS_ENABLED, empireAnswersRuledOut } from '../engine/baseAnswers';
 import { log as logEvent } from '../engine/log';
 import { rankerCoversSide, rankCandidates, RANKER_ROLLOUT } from './candidateRanker';
 
@@ -3398,6 +3399,13 @@ const ACTIVATE_DIVERSITY_ENABLED: boolean = (() => {
 // 3/120 moves changed, McNemar p=0.51; see #722 and docs/ab-levers.md. The
 // wrong-direction cluster #722/#690/#538 is tracked under #539 instead.)
 
+/** Has the Rebel already said whether the base is here? Then a Long Range Probe
+ *  learns nothing (SWR_EMPIRE_ANSWERS; never true with the lever off). */
+function probeAlreadyAnswered(G: GameState, missionId: string, sid: string): boolean {
+  if (!EMPIRE_ANSWERS_ENABLED || missionId !== 'long-range-probe') return false;
+  return !!G.empireBaseConfirmed || empireAnswersRuledOut(G).has(sid);
+}
+
 /** The reveal the COMMAND phase would make for `missionId` — its chosen target
  *  and the score it would attach — or null if the Command phase would generate
  *  no reveal at all.
@@ -3433,7 +3441,7 @@ function bestRevealTarget(
   if (!card || !card.skill) return null;
   const targets = missionTargets(G, side, missionId);
   const candidates = (targets.permissive ? Object.keys(G.map.systems) : targets.systemIds)
-    .filter((sid) => !missionRevealIsPointless(G, side, missionId, sid));
+    .filter((sid) => !missionRevealIsPointless(G, side, missionId, sid) && !probeAlreadyAnswered(G, missionId, sid));
   if (candidates.length === 0) return null;
   const bestTarget = argmaxTie(G, candidates, (sysId) => sysId, (sysId) => (side === 'Empire'
     ? empireMissionTargetScore(G, missionId, sysId)
@@ -3457,7 +3465,7 @@ function rankedRevealTargets(
   const card = G.catalog.missions[missionId];
   const targets = missionTargets(G, side, missionId);
   const candidates = (targets.permissive ? Object.keys(G.map.systems) : targets.systemIds)
-    .filter((sid) => !missionRevealIsPointless(G, side, missionId, sid));
+    .filter((sid) => !missionRevealIsPointless(G, side, missionId, sid) && !probeAlreadyAnswered(G, missionId, sid));
   const baseValue = missionBaseValue(missionId, side) + missionSituationalAdjust(G, missionId, side);
   const scored = tieOrdered(G, candidates as SystemId[]).map((sid) => {
     const targetScore = side === 'Empire'
@@ -6172,7 +6180,7 @@ function stepOnceInner(G: GameState, side: Side): boolean {
   // first candidate if everything's been ruled out.
   if (G.pendingChoice && G.pendingChoice.kind === 'BreakTheirWillPick' && G.pendingChoice.side === side) {
     const c = G.pendingChoice;
-    const ruledOut = new Set(G.empireSearchedRuledOut ?? []);
+    const ruledOut = new Set([...(G.empireSearchedRuledOut ?? []), ...empireAnswersRuledOut(G)]);
     const fresh = c.candidates.find((sid) => {
       const s = G.catalog.systems[sid];
       return s && !s.isRemote && !ruledOut.has(sid);

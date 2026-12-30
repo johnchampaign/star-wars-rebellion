@@ -35,6 +35,7 @@
 import type { GameState, Side, SystemId } from '../engine/types';
 import * as phases from '../engine/phases';
 import { log as logEvent } from '../engine/log';
+import { empireAnswersRuledOut } from '../engine/baseAnswers';
 import { bestCommandAction, tryCommandAction, stepOnce } from './randomAI';
 import { rankCandidates, rankerPriors, RANKER_PRIOR_W, RANKER_TOPK, getRankerFinal } from './candidateRanker';
 import { evaluate, leafEvaluate } from './boardEval';
@@ -193,8 +194,9 @@ function cloneState(G: GameState): GameState {
  *  searched rule-outs, minus worlds where the base would already have revealed
  *  itself (imperial loyalty or Empire ground — mechanics.checkBaseReveal),
  *  minus destroyed systems. Never reads the true base location. */
-export function baseCandidates(G: GameState): SystemId[] {
-  const ruledOut = new Set<string>();
+export function baseCandidates(G: GameState, forSide: Side = 'Empire'): SystemId[] {
+  // The Rebel's answers count for the Empire's search only (SWR_EMPIRE_ANSWERS).
+  const ruledOut = new Set<string>(forSide === 'Empire' ? empireAnswersRuledOut(G) : []);
   for (const pid of G.empire.probeHand ?? []) {
     const sys = G.catalog.probes[pid]?.systemId;
     if (sys) ruledOut.add(sys);
@@ -477,7 +479,7 @@ function leafValue(c: GameState, side: Side, refWeight = 1): number {
     // equals the old per-candidate count under a flat belief and drops by
     // w/refWeight (>1 for likely systems) per cleared candidate otherwise.
     // Normalizing by the LEAF's own mean would cancel the weights entirely.
-    const cand = baseCandidates(c);
+    const cand = baseCandidates(c, side);
     const w = beliefWeights(c, cand);
     let sum = 0; for (const sid of cand) sum += w.get(sid) ?? 1;
     v += (side === 'Empire' ? -1 : 1) * 2 * (sum / Math.max(1e-6, refWeight));
@@ -646,7 +648,7 @@ export function searchMctsCommand(G: GameState, side: Side, cfg?: Partial<MctsCo
       // Still normalize the leaf info term (surviving candidates are GOOD for
       // the Rebel) by the same root-mean scale the Empire search uses, so the
       // term's magnitude matches the belief weights computed at each leaf.
-      const pool = baseCandidates(G);
+      const pool = baseCandidates(G, 'Rebel');
       if (pool.length > 0) {
         const rootW = beliefWeights(G, pool);
         let wSum = 0; for (const sid of pool) wSum += rootW.get(sid) ?? 1;
