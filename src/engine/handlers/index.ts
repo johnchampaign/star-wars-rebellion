@@ -6,7 +6,7 @@ import type { GameState, Side, LeaderId, SystemId } from '../types';
 import * as M from '../mechanics';
 import { register, type EffectHandler, type EffectContext } from './registry';
 import { beginCombat, runCombat } from '../combat';
-import { notImplemented, log, pushNotice, discreditRollNotice } from '../log';
+import { notImplemented, log, pushNotice, pushBaseAnswerToRebel, discreditRollNotice } from '../log';
 import { shuffle, nextInt, rollDie } from '../rng';
 import { leaderRecruitable, postDestroyedSystemCull, superlaserAftermath } from '../phases';
 import { requestChoice, registerChoice } from '../choices';
@@ -577,6 +577,7 @@ const longRangeProbe: EffectHandler = (G, ctx) => {
       `The Rebel base is NOT at ${sysName}. Marked as ruled out on the map.`,
       'Empire');
   }
+  pushBaseAnswerToRebel(G, `lrp-${sysId}-t${G.timeMarker}`, 'Long Range Probe', `${isBase ? 'IS' : 'is NOT'} at ${sysName}`);
   return true;
 };
 

@@ -18,6 +18,7 @@
 // and are shifted off once acknowledged, while the log records what actually
 // happened and stays put — so a cue can be replayed after a reload.
 
+import { answerOf, answerText } from '../engine/baseAnswers';
 import type { GameState, LogEntry, SystemId } from '../engine/types';
 import type { Side } from '../types';
 import { logEntryVisibleTo } from '../adapter/redact';
@@ -327,6 +328,14 @@ function buildCue(G: GameState, n: Named, g: Group, opp: Side): OpponentCue | nu
       case 'lose-loyalty': {
         cue.details.push(`${n.sys(sys!)} lost its loyalty (now neutral)`);
         cue.marks.push({ systemId: sys!, label: 'now neutral', kind: 'loyalty' });
+        break;
+      }
+      // The Rebel had to answer; say what the Empire now knows (#938).
+      case 'local-rumors-reveal':
+      case 'break-their-will-probe':
+      case 'probe-result': {
+        const a = answerOf(e);
+        if (a) cue.details.push(`You had to answer: ${answerText(G, a)}`);
         break;
       }
       case 'subjugated':

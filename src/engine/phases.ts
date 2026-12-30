@@ -11,7 +11,7 @@ import type {
 // (Phase advances from Setup → Assignment internally; no extra imports needed.)
 import * as M from './mechanics';
 import { beginCombat, runCombat, setOutOfTurnCombatResume } from './combat';
-import { log, logState, pushNotice, discreditRollNotice } from './log';
+import { log, logState, pushNotice, pushBaseAnswerToRebel, discreditRollNotice } from './log';
 import { pickDsucSite } from './setup';
 import * as Handlers from './handlers/registry';
 import { missionTargets } from './missionTargets';
@@ -3095,6 +3095,8 @@ export function resolveBreakTheirWillPick(G: GameState, systemId: SystemId): { o
       ? `The Rebel base IS in ${named?.name ?? systemId}'s region.`
       : `The Rebel base is NOT in ${named?.name ?? systemId}'s region.`,
     'Empire');
+  pushBaseAnswerToRebel(G, `btw-${systemId}-t${G.timeMarker}`, 'Break Their Will',
+    `${inRegion ? 'IS' : 'is NOT'} in ${named?.name ?? systemId}'s region (Region ${named?.region})`);
   G.pendingChoice = undefined;
   resumeMissionAfterChoice(G);
   return { ok: true };
@@ -8606,6 +8608,8 @@ function applyAssignmentActionCardEffect(
           : `The Rebel base is NOT in ${sysName}'s region (Region ${region}). All ${ruledOut} systems in that region are ruled out on your probe map.`,
         'Empire',
       );
+      pushBaseAnswerToRebel(G, `local-rumors-t${G.timeMarker}-${systemId}`, 'Local Rumors',
+        `${sameRegion ? 'IS' : 'is NOT'} in ${sysName}'s region (Region ${region})`);
       break;
     }
     case 'boba-fett-where': {

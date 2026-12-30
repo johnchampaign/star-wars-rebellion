@@ -2291,6 +2291,9 @@ export type GameState = {
   // can't derive rule-outs from the deck and reads this instead. Excludes the
   // base, so it's safe to send. Absent in hotseat (UI computes from the deck).
   empireProbeRuledOut?: SystemId[];
+  /** Views only (#938): the Rebel's answers about the base that still hold,
+   *  worked out by the server. Never set on the live state. */
+  baseAnswers?: import('./baseAnswers').BaseAnswer[];
 
   // Online-only: the viewer's OWN remaining deck cards, sorted so draw order
   // stays secret (#922). Attached by redact.ts to that seat's view, because the

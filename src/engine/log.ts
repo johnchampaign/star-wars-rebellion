@@ -74,6 +74,14 @@ export function pushNotice(G: GameState, id: string, title: string, details?: st
   log(G, { kind: 'notice', payload: { id, title } });
 }
 
+/** Tell the Rebel which answer about the base they just had to give (#938). At
+ *  the table they say it themselves; here the app answers for them, and a Rebel
+ *  who was only told "Local Rumors was played" didn't know the Empire had
+ *  learned anything. `answer` follows "You had to answer: your base ". */
+export function pushBaseAnswerToRebel(G: GameState, id: string, title: string, answer: string): void {
+  pushNotice(G, `${id}-rebel`, title, `The Empire asked where your base is. You had to answer: your base ${answer}.`, 'Rebel');
+}
+
 /** Surface a "not yet implemented" notice to the player. Adds it to a
  *  per-game queue (deduped by id) and emits a log entry. The play tab pops a
  *  modal and clears the queue on acknowledgement.

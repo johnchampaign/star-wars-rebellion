@@ -7,6 +7,7 @@ import { loadAllForEngine, loadBoardMask, MAP_IMAGE_URL, MARKER_IMAGE_BASE, UNIT
 import { UNIT_IMAGE, groupByType, groupTypeIds, getUnitStyle, setUnitStyle, nextStyle, unitImageUrl, type UnitImageStyle } from './unitImages';
 import { capturePageScreenshot, screenshotAutoCaptureSafe } from './screenshot';
 import { missionTargets, missionLeaderTargets, missionRevealIsPointless, missionPointlessReason, deathStarProjectAvailable } from '../engine/missionTargets';
+import { answerOf, answerText, baseAnswers, ruledOutByAnswers, type BaseAnswer } from '../engine/baseAnswers';
 import { stepOnce as aiStepOnce, setCommandPolicyOverride } from './randomAI';
 import { buildV2GameLog, buildOnlineGameLog, buildId } from './logFormat';
 import { buildReadableLog, type LogVisibility, type ExportChatMessage } from './logExport';
@@ -9164,7 +9165,8 @@ function empireRuledOutSystems(G: GameState): Set<string> {
   return ruledOut;
 }
 
-/** Systems ruled out by SEARCHING (subjugation / Imperial loyalty). Unions the
+/** Systems ruled out by SEARCHING (subjugation / Imperial loyalty) or by what
+ *  the Rebel had to answer. Unions the
  *  engine-tracked cumulative set with systems that currently qualify, so the
  *  overlay shows correctly even on a game saved before the field existed (and
  *  immediately, before the next invariant pass). Excludes the base. */
@@ -9183,6 +9185,9 @@ function empireSearchedSystems(G: GameState): Set<string> {
     // unmarked, giving its location away (#806).
     if (ss.units.some((u) => u.side === 'Empire' && G.catalog.unitTypes[u.typeId]?.theater === 'ground')) out.add(id);
   }
+  // What the Rebel had to answer, e.g. a "yes, in that region" clears the rest
+  // of the map (#938).
+  for (const id of ruledOutByAnswers(G)) out.add(id);
   out.delete(G.rebelBaseSystemId);
   // Red (probe) rule-out wins over yellow (searched): drop any system already
   // marked by a probe so it never shows both / shows yellow when it should be
@@ -9232,6 +9237,8 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
   // ground troops there, and the base would have been revealed (#931). Moot once
   // the base is known; then only the probe deck decides where it can go.
   const searched = revealed ? new Set<string>() : empireSearchedSystems(G);
+  const answers = baseAnswers(G);
+  const knownRegion = revealed ? undefined : answers.find((a) => a.yes && a.region !== undefined)?.region;
   const name = (sid: string) => G.catalog.systems[sid]?.name ?? sid;
   // Group every non-Coruscant system by region into "possible" (probe still in
   // deck) vs "ruled out in play" (ruled out but NOT a setup removal). Regions
@@ -9275,9 +9282,17 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
         <div style={{ color: '#888', marginBottom: 8 }}>
           <b style={{ color: '#7be08a' }}>Green</b> = still possible (probe in deck);{' '}
           {!revealed && <><span style={{ color: '#e0c050' }}>yellow = ruled out because you have or had
-          loyalty or ground troops there</span> (until the base moves);{' '}</>}
+          loyalty or ground troops there, or by something the Rebel player had to tell you</span> (until the base moves);{' '}</>}
           <span style={{ color: '#777' }}>grey = ruled out by a drawn probe</span>.
         </div>
+        {!revealed && answers.length > 0 && (
+          <div style={{ marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid #23262d' }}>
+            <div style={{ color: '#e0c050', fontWeight: 600 }}>What the Rebel player had to tell you (until the base moves):</div>
+            {answers.map((a, i) => (
+              <div key={i}>Round {a.turn}, {a.card}: {answerText(G, a)}.</div>
+            ))}
+          </div>
+        )}
         {startingList.length > 0 && (
           <div style={{ marginBottom: 8, paddingBottom: 6, borderBottom: '1px solid #23262d' }}>
             <span style={{ color: '#c9a36b', fontWeight: 600 }}>Starting systems (ruled out at setup):</span>{' '}
@@ -9286,7 +9301,7 @@ function EmpireProbeAnalysisPanel({ G, humanSide }: { G: GameState; humanSide: S
         )}
         {sortedRegions.map(([region, v]) => (
           <div key={region} style={{ marginBottom: 6 }}>
-            <span style={{ color: '#aae0ff', fontWeight: 600 }}>Region {region}:</span>{' '}
+            <span style={{ color: '#aae0ff', fontWeight: 600 }}>Region {region}{region === knownRegion ? ' (the base is in this region)' : ''}:</span>{' '}
             {v.possible.length > 0 && (
               <span style={{ color: '#7be08a' }}>{v.possible.map(name).sort().join(', ')}</span>
             )}
@@ -13155,8 +13170,6 @@ const ONSCREEN_REDACTED_KINDS = new Set<string>([
   'proceeding-as-planned-applied',
   'son-of-skywalker-applied',
   'contingency-plan-applied',
-  // Empire intel that's private to the Empire (which region the base is in).
-  'local-rumors-reveal',
   // Recruit picks reveal the drawn action card / leader.
   'recruit-action-only', 'recruit-leader', 'recruit-pick-resolved',
   // Build queue additions reveal which units were queued (could be private
@@ -13231,20 +13244,12 @@ function logVisibility(humanSide: Side): LogVisibility {
   };
 }
 
-/** One Long Range Probe answer, in words. The Empire paid a mission for this,
- *  so it reads as a sentence and a "yes" is coloured like the alarm it is. */
-function ProbeResultEntry({ G, payload }: {
-  G: GameState;
-  payload: { systemId?: string; isBase?: boolean };
-}) {
-  const name = payload.systemId
-    ? (G.catalog.systems[payload.systemId]?.name ?? payload.systemId)
-    : 'that system';
+/** An answer the Rebel had to give about the base, in words (#756, #938). A
+ *  "yes" is coloured like the alarm it is. */
+function BaseAnswerEntry({ G, answer }: { G: GameState; answer: BaseAnswer }) {
   return (
-    <span style={{ color: payload.isBase ? '#ff6b6b' : '#888', marginLeft: 4, fontWeight: payload.isBase ? 700 : 400 }}>
-      {payload.isBase
-        ? `the Rebel base IS at ${name}`
-        : `the Rebel base is NOT at ${name}`}
+    <span style={{ color: answer.yes ? '#ff6b6b' : '#aaa', marginLeft: 4, fontWeight: answer.yes ? 700 : 400 }}>
+      {answer.card}: {answerText(G, answer)}
     </span>
   );
 }
@@ -13354,11 +13359,11 @@ function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side;
                 <MissionRollEntry payload={entry.payload as MissionRollPayload} side={entry.side} />
               ) : entry.kind === 'combat-attack' && entry.payload ? (
                 <CombatAttackEntry payload={entry.payload as CombatAttackPayload} />
-              ) : entry.kind === 'probe-result' && entry.payload ? (
-                // Long Range Probe's answer (#756: "at least show that
-                // information in the Log"). Spelled out rather than dumped as
-                // a JSON payload — it's the whole point of the mission.
-                <ProbeResultEntry G={G} payload={entry.payload as { systemId?: string; isBase?: boolean }} />
+              ) : answerOf(entry) ? (
+                // The Rebel's answers about the base (#756: "at least show that
+                // information in the Log"). Both players heard them, and the
+                // log is where to look once the pop-up is closed (#938).
+                <BaseAnswerEntry G={G} answer={answerOf(entry)!} />
               ) : (entry.kind === 'stolen-intel-discard' || entry.kind === 'mission-hand-trim') && entry.payload ? (
                 // The card's name, not its id: a discard is faceup, and the
                 // Rebel needs to read which mission Stolen Intel took (#891).

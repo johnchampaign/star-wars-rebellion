@@ -6,6 +6,7 @@
 // visibility rules LogPanel uses, so an opponent's secret plays stay
 // "(private)" here too. Pure — no DOM — so it can be tested headless.
 import type { GameState, LogEntry, Side } from '../engine/types';
+import { answerOf, answerText } from '../engine/baseAnswers';
 
 export type LogVisibility = {
   /** Entry is shown at all (else omitted). */
@@ -87,6 +88,8 @@ export function readableEntry(G: GameState, e: LogEntry, vis: LogVisibility): st
     return `${who}${what}: drew ${n} (which cards is hidden)`;
   }
   if (vis.redacted(e)) return `${who}${what} (private)`;
+  const answer = answerOf(e);
+  if (answer) return `${who}${answer.card}: ${answerText(G, answer)}`;
   const p = e.payload ?? {};
   const fields = Object.entries(p)
     .filter(([k]) => !SKIP_KEYS.has(k))

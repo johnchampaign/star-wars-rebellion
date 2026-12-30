@@ -40,6 +40,7 @@ import { pendingChoiceOwner } from '../engine/choiceOwner';
 import { waitingFor } from './waitingFor';
 import { earlyCinematicSelect } from '../engine/combat';
 import { undoOffer } from './undo';
+import { baseAnswers } from '../engine/baseAnswers';
 
 /** Sentinel that replaces a hidden card/system id. Distinct enough that the UI
  *  and tests can detect "this was redacted". */
@@ -105,15 +106,19 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   // and every unit it (or a mission) moves are things both players watch
   // happen; the opponent's board cue draws its routes from these.
   'activate-system', 'move-unit',
+  // The Rebel's answers about where the base is: the Rebel gave them, so they
+  // may read them back too (#938). The Empire's own copy comes through
+  // OWN_INTEL_KINDS; nobody else (a spectator) sees them while the base is hidden.
+  'probe-result', 'local-rumors-reveal', 'break-their-will-probe', 'homing-beacon-place',
+  'interrogation-droid-named-systems',
   // Both players agreed to it (#934).
   'move-undone',
 ]);
 
 /** Log kinds whose CONTENT is derived from where the Rebel base is: the base
  *  pick, the setup record, and the answers to base-hunting cards. While the base
- *  is hidden these are never shown to anyone but the side that earned them
- *  (OWN_INTEL_KINDS). None of them is in PUBLIC_LOG_KINDS today; listing them
- *  here keeps that true even if one is ever made public by mistake. */
+ *  is hidden these are never shown to anyone but the Rebel and the side that
+ *  earned them (OWN_INTEL_KINDS), even though some are in PUBLIC_LOG_KINDS. */
 const BASE_INTEL_KINDS: ReadonlySet<string> = new Set([
   'pick-rebel-base', 'setup', 'probe-result', 'local-rumors-reveal',
   'break-their-will-probe', 'homing-beacon-place', 'interrogation-droid-named-systems',
@@ -173,7 +178,10 @@ export function logEntryVisibleTo(
 ): boolean {
   const own = viewer != null && (e as { side?: Side }).side === viewer;
   if (!own && !PUBLIC_LOG_KINDS.has(e.kind)) return false;
-  if (baseHidden && !(own && OWN_INTEL_KINDS.has(e.kind)) && locatesHiddenBase(e, baseSystemId)) return false;
+  // Interrogation Droid is logged under the Rebel, who names the three systems,
+  // but naming them TO the Empire is the whole mission (#938).
+  const told = own ? OWN_INTEL_KINDS.has(e.kind) : viewer === 'Empire' && e.kind === 'interrogation-droid-named-systems';
+  if (baseHidden && !told && locatesHiddenBase(e, baseSystemId)) return false;
   return true;
 }
 
@@ -319,6 +327,7 @@ export function redactStateForViewer(state: GameState, viewer: Side | null): Gam
     // from the real deck above (the hidden deck can't yield them client-side).
     probeDeck: hide(G.probeDeck),
     empireProbeRuledOut,
+    baseAnswers: viewer ? baseAnswers(state) : undefined,
     spaceTacticDeck: hide(G.spaceTacticDeck),
     groundTacticDeck: hide(G.groundTacticDeck),
     pendingChoice: redactChoice(state, viewer),
