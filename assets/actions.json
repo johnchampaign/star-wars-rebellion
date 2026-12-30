@@ -53,7 +53,7 @@
     },
     {
       "id": "boba-fett-where",
-      "name": "Boba Fett Where",
+      "name": "Boba Fett? Where?",
       "side": "Empire",
       "isStarting": false,
       "timing": "Assignment",
@@ -264,7 +264,7 @@
     },
     {
       "id": "human-cyborg-relations",
-      "name": "Human Cyborg Relations",
+      "name": "Human-Cyborg Relations",
       "side": "Rebel",
       "isStarting": true,
       "timing": "Immediate",
@@ -288,7 +288,7 @@
     },
     {
       "id": "its-a-trap",
-      "name": "Its A Trap",
+      "name": "It's A Trap",
       "side": "Rebel",
       "isStarting": false,
       "timing": "StartOfCombat",
@@ -341,7 +341,7 @@
     },
     {
       "id": "point-blank-assault",
-      "name": "Point Blank Assault",
+      "name": "Point-Blank Assault",
       "side": "Rebel",
       "isStarting": false,
       "timing": "StartOfCombat",
@@ -431,7 +431,7 @@
     },
     {
       "id": "the-milleninium-falcon",
-      "name": "The Milleninium Falcon",
+      "name": "The Millennium Falcon",
       "side": "Rebel",
       "isStarting": false,
       "timing": "Immediate",
@@ -459,7 +459,7 @@
     },
     {
       "id": "wookie-guardian",
-      "name": "Wookie Guardian",
+      "name": "Wookiee Guardian",
       "side": "Rebel",
       "isStarting": false,
       "timing": "Special",

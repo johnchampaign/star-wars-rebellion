@@ -4610,7 +4610,7 @@ export function resolveWookieGuardianOffer(G: GameState, accept: boolean): { ok:
       missionId: pm.missionId, explanation: 'Chewbacca auto-stops the Empire special-ops mission.',
     }});
     noteIntervention(G, pm,
-      'Rebel played Wookie Guardian: Chewbacca auto-stops this Empire special-ops mission.',
+      'Rebel played Wookiee Guardian: Chewbacca auto-stops this Empire special-ops mission.',
     );
     // Push a fail-report so the player sees a modal explaining why the
     // mission was auto-stopped (instead of the mission silently vanishing).

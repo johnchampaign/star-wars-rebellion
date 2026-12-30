@@ -238,7 +238,7 @@
     },
     {
       "id": "intercept-transmissions",
-      "name": "Intercept Transmissions",
+      "name": "Intercept Transmission",
       "side": "Empire",
       "isStarting": false,
       "isProject": false,
@@ -282,7 +282,7 @@
     },
     {
       "id": "long-range-probe",
-      "name": "Long Range Probe",
+      "name": "Long-Range Probe",
       "side": "Empire",
       "isStarting": false,
       "isProject": false,
@@ -766,7 +766,7 @@
     },
     {
       "id": "wookie-uprising",
-      "name": "Wookie Uprising",
+      "name": "Wookiee Uprising",
       "side": "Rebel",
       "isStarting": false,
       "isProject": false,
@@ -918,7 +918,7 @@
     },
     {
       "id": "were-the-bait",
-      "name": "Were The Bait",
+      "name": "We're the Bait",
       "side": "Empire",
       "isStarting": false,
       "isProject": false,
@@ -1010,7 +1010,7 @@
     },
     {
       "id": "subversion-new",
-      "name": "Subversion New",
+      "name": "Subversion",
       "side": "Empire",
       "isStarting": false,
       "isProject": false,
@@ -1026,7 +1026,7 @@
     },
     {
       "id": "subversion-original",
-      "name": "Subversion Original",
+      "name": "Subversion",
       "side": "Empire",
       "isStarting": false,
       "isProject": false,
@@ -1042,7 +1042,7 @@
     },
     {
       "id": "subversion-new-rebel",
-      "name": "Subversion New",
+      "name": "Subversion",
       "side": "Rebel",
       "isStarting": false,
       "isProject": false,
@@ -1058,7 +1058,7 @@
     },
     {
       "id": "subversion-original-rebel",
-      "name": "Subversion Original",
+      "name": "Subversion",
       "side": "Rebel",
       "isStarting": false,
       "isProject": false,

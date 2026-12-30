@@ -16871,15 +16871,15 @@ function WookieGuardianOfferModal({
         padding: 20, maxWidth: 480, width: '92%',
         boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
       }}>
-        <h3 style={{ color: '#aae0ff', marginTop: 0 }}>Wookie Guardian — auto-stop?</h3>
+        <h3 style={{ color: '#aae0ff', marginTop: 0 }}>Wookiee Guardian — auto-stop?</h3>
         <div style={{ color: '#aaa', fontSize: 12, marginBottom: 12 }}>
           {attackers ? <><b style={{ color: '#ff8866' }}>{attackers}</b> is attempting </> : 'Empire is attempting '}
           <b>{m?.name ?? choice.missionId}</b> (special-ops) at <b>{sysName}</b>,
-          where Chewbacca is. Discard Wookie Guardian to auto-fail it before the roll.
+          where Chewbacca is. Discard Wookiee Guardian to auto-fail it before the roll.
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="tab-button active" onClick={() => onAccept(true)} style={{ fontWeight: 700 }}>
-            Discard Wookie Guardian → auto-fail
+            Discard Wookiee Guardian → auto-fail
           </button>
           <button className="tab-button" onClick={() => onAccept(false)}>
             Keep, let it proceed

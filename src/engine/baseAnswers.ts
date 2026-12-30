@@ -34,7 +34,7 @@ export function answerOf(e: LogEntry): BaseAnswer | null {
   const systemId = p.systemId as SystemId | undefined;
   switch (e.kind) {
     case 'probe-result':
-      return systemId ? { card: 'Long Range Probe', turn, systemId, yes: p.isBase === true } : null;
+      return systemId ? { card: 'Long-Range Probe', turn, systemId, yes: p.isBase === true } : null;
     case 'local-rumors-reveal':
     case 'break-their-will-probe':
       return typeof p.region === 'number'

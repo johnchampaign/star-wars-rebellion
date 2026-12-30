@@ -566,18 +566,18 @@ const longRangeProbe: EffectHandler = (G, ctx) => {
   if (isBase) {
     // Public from here on: the Rebel had to answer, so both players know (#850).
     G.empireBaseConfirmed = sysId;
-    pushNotice(G, `lrp-${sysId}-t${G.timeMarker}`, 'Long Range Probe',
+    pushNotice(G, `lrp-${sysId}-t${G.timeMarker}`, 'Long-Range Probe',
       `The Rebel base IS at ${sysName}! (Move units there to capture it — it isn't revealed yet.)`,
       'Empire');
   } else {
     // Rule it out — same knowledge as a "no" probe card. Shows as a yellow X.
     if (!G.empireSearchedRuledOut) G.empireSearchedRuledOut = [];
     if (!G.empireSearchedRuledOut.includes(sysId)) G.empireSearchedRuledOut.push(sysId);
-    pushNotice(G, `lrp-${sysId}-t${G.timeMarker}`, 'Long Range Probe',
+    pushNotice(G, `lrp-${sysId}-t${G.timeMarker}`, 'Long-Range Probe',
       `The Rebel base is NOT at ${sysName}. Marked as ruled out on the map.`,
       'Empire');
   }
-  pushBaseAnswerToRebel(G, `lrp-${sysId}-t${G.timeMarker}`, 'Long Range Probe', `${isBase ? 'IS' : 'is NOT'} at ${sysName}`);
+  pushBaseAnswerToRebel(G, `lrp-${sysId}-t${G.timeMarker}`, 'Long-Range Probe', `${isBase ? 'IS' : 'is NOT'} at ${sysName}`);
   return true;
 };
 
@@ -880,7 +880,7 @@ const wookieUprising: EffectHandler = (G, ctx) => {
   const sysId = ctx.targetSystemId;
   if (!sysId) return true;
   M.gainLoyalty(G, 'Rebel', sysId, 1);
-  queueDestroyUpToHealth(G, 'Rebel', 'Empire', sysId, 4, 'Wookie Uprising');
+  queueDestroyUpToHealth(G, 'Rebel', 'Empire', sysId, 4, 'Wookiee Uprising');
   return true;
 };
 
