@@ -21,6 +21,9 @@ import type { GameState } from '../engine/types';
 import type { RebellionAction } from '../adapter/rebellionAction';
 import type { Side } from '../types';
 
+/** How often a window nobody is using checks for moves and chat. */
+const IDLE_POLL_MS = 60_000;
+
 export default function OnlinePlay({ gameId, token }: { gameId: string; token: string }) {
   // Ranked identity (anon or signed-in), kept in a ref so each move carries it
   // to the server (per-move attribution — robust + race-free).
@@ -35,11 +38,14 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
       (r) => setOppAbandoned(!!r.opponentAbandoned)),
     [gameId, token],
   );
-  // Poll every 8s — quick enough to feel live, gentle on the Supabase free tier.
+  // Poll every 8s — quick enough to feel live. A window nobody is using (5 min
+  // with no input and no news) drops to once a minute: windows left open made
+  // most of the requests on a day that hit 75% of Cloudflare's daily limit
+  // (2026-12-29). Input, or a move arriving, returns it to 8s at once.
   // trackLegalActions off: nothing here reads `legal`, and each fetch of it
   // costs the server a full snapshot decode.
   const { view, yourTurn, turn, gameOver, you, ranked, submit, loading, error, refresh } =
-    useGame<GameState, RebellionAction>(client, { pollMs: 8000, trackLegalActions: false });
+    useGame<GameState, RebellionAction>(client, { pollMs: 8000, idlePollMs: IDLE_POLL_MS, trackLegalActions: false });
   // The game's chat, for the downloadable log (#796).
   const fetchChat = useCallback(async () => {
     const r = await fetch(`/api/games/${encodeURIComponent(gameId)}/chat?t=${encodeURIComponent(token)}`);
@@ -101,16 +107,9 @@ export default function OnlinePlay({ gameId, token }: { gameId: string; token: s
     return () => window.removeEventListener('focus', resync);
   }, []);
 
-  // Fail soft on a server hiccup: while the INITIAL load is failing (error, no
-  // view yet), keep retrying on a gentle interval so a transient backend blip
-  // (a brief Supabase/Cloudflare unavailability — e.g. an over-quota database)
-  // recovers on its own instead of stranding the player on a dead error screen.
-  // Clears the moment a view loads.
-  useEffect(() => {
-    if (!(error && !view)) return;
-    const iv = setInterval(() => { void refreshRef.current?.(); }, 6000);
-    return () => clearInterval(iv);
-  }, [error, view]);
+  // A failed INITIAL load (a brief server hiccup) recovers on its own: useGame
+  // keeps polling while there is no view. An extra 6 s retry loop here used to
+  // run on top of that, for ever and in hidden tabs, for a game that is gone.
 
   // Abandonment only matters while waiting on the opponent. The flag itself
   // arrives with each poll (see makeGameClient above) — this used to be a
@@ -420,6 +419,7 @@ function ChatPanel({ gameId, token, you }: { gameId: string; token: string; you:
 
   const { messages, send, sending, error, refresh } = useMessages(client, {
     pollMs: subscribe ? 30_000 : 12_000,
+    idlePollMs: IDLE_POLL_MS,
     subscribe,
   });
 
