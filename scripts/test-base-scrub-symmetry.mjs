@@ -46,7 +46,8 @@ const check = (name, ok, detail = '') => {
 
 const BASE_INTEL = new Set(['pick-rebel-base', 'setup', 'probe-result', 'local-rumors-reveal',
   'break-their-will-probe', 'homing-beacon-place', 'interrogation-droid-named-systems', 'show-no-fear-revealed']);
-const seen = { positions: 0, publicAtBase: 0, ownAtBase: 0 };
+const DROID_NOTE = 'One of these contains the Rebel base.';
+const seen = { positions: 0, publicAtBase: 0, ownAtBase: 0, droidAnswers: 0 };
 
 function viewKey(G, viewer) {
   const v = redactStateForViewer(G, viewer);
@@ -69,8 +70,17 @@ function checkPosition(G) {
   // Nothing a non-owner keeps says where the base is; the Empire keeps all its own entries.
   const emp = redactStateForViewer(G, 'Empire');
   const spec = redactStateForViewer(G, null);
-  for (const e of [...spec.turnLog, ...emp.turnLog.filter((x) => x.side !== 'Empire')]) {
-    check('no base-intel entry reaches a non-owner', !BASE_INTEL.has(e.kind), e.kind);
+  for (const [who, e] of [...spec.turnLog.map((x) => ['spectator', x]), ...emp.turnLog.filter((x) => x.side !== 'Empire').map((x) => ['Empire', x])]) {
+    // One exception: Interrogation Droid's answer is SPOKEN to the Empire, so its
+    // log keeps the three names (#938) — and only them, never which is the base.
+    if (who === 'Empire' && e.kind === 'interrogation-droid-named-systems') {
+      seen.droidAnswers++;
+      check('Interrogation Droid tells the Empire three names and nothing else',
+        e.payload?.named?.length === 3 && e.payload.named.includes(A) && Object.keys(e.payload).every((k) => k === 'named' || k === 'note')
+          && (e.payload.note ?? '') === DROID_NOTE, JSON.stringify(e.payload));
+      continue;
+    }
+    check('no base-intel entry reaches a non-owner', !BASE_INTEL.has(e.kind), `${who}: ${e.kind}`);
     check('no kept reveal-base names the hidden base', !(e.kind === 'reveal-base' && e.payload?.systemId === A));
   }
   const ownAll = G.turnLog.filter((e) => e.side === 'Empire').length;

@@ -415,10 +415,12 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
         }
         return null;
       });
-      setAssignments(init);
+      // Spare hits go on units already due to die: blocks come off afterwards.
+      const filled = _combat.completeAssignments(G, damageChoice, init);
+      setAssignments(filled);
       // Select the first die with no auto-assignment so the user can fix
       // the gaps; if everything auto-filled, leave nothing selected.
-      const firstNull = init.findIndex((a) => a === null);
+      const firstNull = filled.findIndex((a, i) => a === null && damageChoice.targetsByHit[i].length > 0);
       setSelectedHitIdx(firstNull >= 0 ? firstNull : null);
     }
     if (!damageChoice && lastChoiceKeyRef.current !== null) {
@@ -1776,7 +1778,21 @@ function AssignDamagePanel({ G, choice, c, assignments, selectedHitIdx, setSelec
     setAssignments((prev) => { const next = [...prev]; next[i] = null; return next; });
     setSelectedHitIdx(i);
   };
-  const allAssigned = assignments.every((a, i) => a !== null || choice.targetsByHit[i].length === 0);
+  // Dice the engine will place on Apply, if the player leaves them open. (A card
+  // hit its own card's rule keeps off every unit isn't one of them.)
+  const completed = assignments.length === choice.hits.length ? _combat.completeAssignments(G, choice, assignments) : assignments;
+  const open = completed.filter((a, i) => a !== null && assignments[i] === null).length;
+  // More hits on a unit than it has health: say why, or it looks like a mistake.
+  const spare = (() => {
+    const units = (G.map.systems[choice.systemId] ?? G.map.rebelBaseSpace)?.units ?? [];
+    let n = 0;
+    for (const id of new Set(assignments)) {
+      const u = id ? units.find((x: UnitInstance) => x.instanceId === id) : undefined;
+      if (!u) continue;
+      n += Math.max(0, assignments.filter((a) => a === id).length - Math.max(0, (G.catalog.unitTypes[u.typeId]?.health.value ?? 1) - (u.damage ?? 0)));
+    }
+    return n;
+  })();
 
   return (
     <div>
@@ -1795,6 +1811,12 @@ function AssignDamagePanel({ G, choice, c, assignments, selectedHitIdx, setSelec
         <div style={{ fontSize: 11, color: '#8fd0ff', marginBottom: 6 }}>
           🛡 The defender blocked <b>{choice.blocksApplied}</b> damage. Assign all your
           hits anyway — blocks come off <i>after</i> you assign.
+        </div>
+      )}
+      {spare > 0 && !choice.blocksApplied && (
+        <div style={{ fontSize: 11, color: '#8fd0ff', marginBottom: 6 }}>
+          <b>{spare}</b> of your hits {spare === 1 ? 'is' : 'are'} more than needed to destroy the units they’re on.
+          They still count: your opponent may block some hits after this. You can move them to other units.
         </div>
       )}
       {/* "Target the Star Destroyers" (Wedge) — the conversion is made by
@@ -1885,7 +1907,7 @@ function AssignDamagePanel({ G, choice, c, assignments, selectedHitIdx, setSelec
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <button onClick={onSubmit} style={btn(SIDE_COLOR[choice.side])}>
-          {allAssigned ? 'Apply damage' : 'Apply (skip unassigned)'}
+          {open === 0 ? 'Apply damage' : `Apply (place the other ${open} for me)`}
         </button>
         <button
           className="tab-button"

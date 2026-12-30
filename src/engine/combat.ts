@@ -2166,7 +2166,8 @@ function finalizeAttack(G: GameState, c: CombatState, blocksApplied: number, blo
 
 /** Apply the attacker's per-hit target picks, then push the attack report
  *  and continue combat. `assignments[i]` is the instanceId to hit with
- *  `hits[i]`, or null to skip (no legal target / chosen to waste). */
+ *  `hits[i]`; a null that could go somewhere is placed for the attacker
+ *  (completeAssignments), because every assignable die must be assigned. */
 export function resolveCombatAssignDamage(
   G: GameState, assignments: (string | null)[]
 ): { ok: boolean; reason?: string } {
@@ -2182,11 +2183,61 @@ export function resolveCombatAssignDamage(
   const choice = G.pendingChoice;
   const bad = assignmentError(choice.hits, choice.targetsByHit, assignments);
   if (bad) return { ok: false, reason: bad };
+  const full = completeAssignments(G, choice, assignments);
   G.pendingChoice = undefined;
-  blockWindowOrApply(G, c, pa, assignments);
+  blockWindowOrApply(G, c, pa, full);
   if (G.pendingChoice) return { ok: true }; // defender's block window opened
   runCombat(G);
   return { ok: true };
+}
+
+/** Give every hit still unassigned a target, wherever it has a legal one. RR p.5
+ *  step 3: "Players must assign all dice that they are able to assign", and "a
+ *  unit can be assigned more damage than it has health remaining". Hits beyond
+ *  what kills a unit matter: the blocks come afterwards and remove assigned
+ *  damage, so a spare hit left off the unit let one block save it (#939).
+ *
+ *  Damage a unit can still use goes first, to the unit nearest to dying. Then the
+ *  spares are spread, always to the unit with the fewest, the most valuable unit
+ *  first, so no single block saves a unit cheaply. The screen fills in the same
+ *  way, and the attacker can move them before applying. */
+export function completeAssignments(
+  G: GameState, choice: Extract<ChoiceRequest, { kind: 'CombatAssignDamage' }>, assignments: (string | null)[],
+): (string | null)[] {
+  const out = [...assignments];
+  const units = (G.map.systems[choice.systemId] ?? G.map.rebelBaseSpace)?.units ?? [];
+  const RANK: Record<string, number> = { triangle: 0, circle: 1, square: 2 };
+  /** Health the unit has left once everything assigned so far lands. */
+  const left = (id: string): number => {
+    const u = units.find((x) => x.instanceId === id);
+    const hp = u ? G.catalog.unitTypes[u.typeId]?.health.value ?? 1 : 1;
+    return hp - (u?.damage ?? 0) - out.filter((t) => t === id).length;
+  };
+  const rank = (id: string): number => {
+    const t = G.catalog.unitTypes[units.find((x) => x.instanceId === id)?.typeId ?? ''];
+    return RANK[t?.tier ?? 'triangle'] ?? 0;
+  };
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] !== null) continue;
+    const source = choice.hits[i].source;
+    let best: string | null = null;
+    for (const id of choice.targetsByHit[i]) {
+      if (source) {
+        // The card's own target rule (Take It Down: one unit; Onslaught: two).
+        const rest = choice.hits.map((h, j) => (h.source === source && j !== i ? out[j] : null)).filter((t) => t !== null);
+        if (source.includes('take-it-down') && rest.some((t) => t !== id)) continue;
+        if (source.includes('onslaught') && rest.includes(id)) continue;
+      }
+      if (best === null) { best = id; continue; }
+      const a = left(id), b = left(best);
+      const better = a > 0 && b > 0 ? a < b
+        : a > 0 || b > 0 ? a > 0
+          : a > b || (a === b && rank(id) > rank(best));
+      if (better) best = id;
+    }
+    out[i] = best;
+  }
+  return out;
 }
 
 type AssignableHit = Extract<ChoiceRequest, { kind: 'CombatAssignDamage' }>['hits'][number];
