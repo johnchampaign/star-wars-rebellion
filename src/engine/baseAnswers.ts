@@ -7,7 +7,8 @@
 // the seats. They stop counting when the base moves.
 //
 // Display only. The computer players do not read this (the Empire AI reads
-// G.empireSearchedRuledOut); teaching them would need its own A/B.
+// G.empireSearchedRuledOut). Teaching the Empire AI to use them was tried and won
+// no more games (SWR_EMPIRE_ANSWERS, rejected 2026-12-30, docs/ab-levers.md).
 
 import type { GameState, LogEntry } from './types';
 import type { SystemId } from '../types';
