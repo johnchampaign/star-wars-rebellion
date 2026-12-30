@@ -230,6 +230,7 @@ formats to `{ meta, humanSide, winner, events, snapshots, final }`.
 | `post-bounty-rep-loss` | — | `(not seen in corpus or sample game)` | src/engine/mechanics.ts |
 | `post-bounty-skipped` | — | `(not seen in corpus or sample game)` | src/engine/phases.ts |
 | `prepare-for-battle-peek` | — | `(not seen in corpus or sample game)` | src/engine/phases.ts |
+| `probe-cards-returned` | Plant False Lead: the probe cards the Empire lost from its hand, sorted by name. Empire-only; never says top or bottom. | `{"probeIds":["probe-bespin","probe-ryloth"]}` | src/engine/phases.ts |
 | `probe-removed-for-system` | — | `{"systemId":"hoth","probeId":"probe-hoth"}` | src/engine/mechanics.ts |
 | `probe-restored-for-system` | Setup: the Empire pulled its last unit from a system, so that system's probe card goes back into the probe deck (it was boxed when the system was claimed). | `(not seen in corpus or sample game)` | src/engine/mechanics.ts |
 | `probe-state-repaired` | — | `(not seen in corpus or sample game)` | src/engine/mechanics.ts |

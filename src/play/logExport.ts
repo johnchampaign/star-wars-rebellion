@@ -56,6 +56,8 @@ function nameLookup(G: GameState): (v: string) => string {
       const hit = c[t]?.[v];
       if (hit?.name) return hit.name;
     }
+    const probe = G.catalog.probes?.[v]; // probe cards carry a system name, not a name
+    if (probe) return probe.systemName;
     return v;
   };
 }

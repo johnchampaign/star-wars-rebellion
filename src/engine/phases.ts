@@ -3536,6 +3536,15 @@ export function resolvePlantFalseLeadPlacement(
     moved: c.cards.length, top: top.length, bottom: bottom.length,
     topIds: top, bottomIds: bottom,
   }});
+  // The Empire held these cards, so at the table it can see which ones are gone
+  // from its hand (#941). WHERE each went is the secret ("without showing them"),
+  // so the ids are sorted by name and say nothing about top, bottom or order.
+  const probeName = (id: string) => G.catalog.probes[id]?.systemName ?? id;
+  const lost = [...c.cards].sort((x, y) => probeName(x).localeCompare(probeName(y)));
+  log(G, { kind: 'probe-cards-returned', side: 'Empire', payload: { probeIds: lost } });
+  pushNotice(G, `plant-false-lead-t${G.timeMarker}-${G.turnLog.length}`, 'Plant False Lead',
+    `The Rebels took ${lost.length === 1 ? 'this probe card' : `these ${lost.length} probe cards`} from your hand and put ${lost.length === 1 ? 'it' : 'them'} back in the probe deck: ${lost.map(probeName).join(', ')}. You don't get to see whether ${lost.length === 1 ? 'it' : 'each one'} went on the top or the bottom.`,
+    'Empire');
   G.pendingChoice = undefined;
   resumeMissionAfterChoice(G);
   return { ok: true };

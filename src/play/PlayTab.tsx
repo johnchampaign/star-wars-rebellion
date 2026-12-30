@@ -13211,6 +13211,8 @@ const OWNER_ONLY_KINDS = new Set<string>([
   // Plant False Lead: which of the Empire's probe cards went to the top of the
   // probe deck and which to the bottom — hidden from the Empire (#903).
   'plant-false-lead',
+  // ...and which cards the Empire lost to it, without where they went (#941).
+  'probe-cards-returned',
 ]);
 
 const OPPONENT_SECRET_KINDS = new Set<string>([
@@ -13380,6 +13382,12 @@ function LogPanel({ G, humanSide, onDownload }: { G: GameState; humanSide: Side;
                 // Card names, not ids — this is intel the player reads (#620).
                 <span style={{ color: '#ffd54a', marginLeft: 4 }}>
                   {((entry.payload as { names?: string[] }).names ?? []).join(', ') || '(empty hand)'}
+                </span>
+              ) : entry.kind === 'probe-cards-returned' && entry.payload ? (
+                <span style={{ color: '#ffd54a', marginLeft: 4 }}>
+                  Plant False Lead: taken from your hand and put back in the probe deck: {
+                    ((entry.payload as { probeIds?: string[] }).probeIds ?? [])
+                      .map((id) => G.catalog.probes[id]?.systemName ?? id).join(', ')}
                 </span>
               ) : (entry.kind === 'objective-peek' || entry.kind === 'covert-operation-pick'
                     || entry.kind === 'plant-false-lead') && entry.payload ? (
