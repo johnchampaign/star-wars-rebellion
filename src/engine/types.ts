@@ -2061,6 +2061,9 @@ export type MissionResolutionReport = {
    *  Surfaced in MissionReportModal so the player understands WHY a mission
    *  succeeded / failed / was diverted — "nothing happened" was opaque. */
   interventions?: string[];
+  /** What the mission did, in words, where the board alone doesn't make it
+   *  plain (Lure of the Dark Side's reputation loss, #947). */
+  outcome?: string[];
 };
 
 /** Surfaced (both sides) when a leader activates a system and moves units, so

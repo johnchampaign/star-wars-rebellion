@@ -3201,8 +3201,7 @@ export function resolveLureOfTheDarkSidePick(G: GameState, leaderId: string): { 
   const choice = G.pendingChoice;
   if (!choice || choice.kind !== 'LureOfTheDarkSidePick') return { ok: false, reason: 'no-pending' };
   if (!choice.candidates.includes(leaderId)) return { ok: false, reason: 'bad-leader' };
-  const ok = M.flipLeaderToImperial(G, leaderId);
-  if (ok && leaderId === 'luke-skywalker') M.loseReputation(G, 1);
+  const ok = M.lureToDarkSide(G, leaderId);
   log(G, { kind: 'lure-dark-side-pick', side: 'Empire', payload: { leaderId, flipped: ok } });
   G.pendingChoice = undefined;
   resumeMissionAfterChoice(G);

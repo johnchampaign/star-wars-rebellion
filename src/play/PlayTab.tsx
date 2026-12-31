@@ -8376,6 +8376,19 @@ function MissionReportModal({ G, report, onDismiss }: {
             ))}
           </div>
         )}
+        {report.outcome && report.outcome.length > 0 && (
+          <div style={{
+            padding: '10px 12px', borderRadius: 4, marginBottom: 14,
+            background: '#0c0d10', border: '2px solid #4a4d55',
+          }}>
+            <div style={{ fontSize: 11, color: '#9aa3ad', fontWeight: 700, letterSpacing: 1, marginBottom: 6 }}>
+              WHAT HAPPENED
+            </div>
+            {report.outcome.map((s, i) => (
+              <div key={i} style={{ fontSize: 14, color: '#f0f0f2', marginTop: i === 0 ? 0 : 4 }}>{s}</div>
+            ))}
+          </div>
+        )}
 
         <div style={{ textAlign: 'right' }}>
           <button className="tab-button active" onClick={onDismiss} style={{ fontWeight: 700, fontSize: 14, padding: '8px 20px' }}>

@@ -1334,6 +1334,24 @@ export function flipLeaderToImperial(G: GameState, leaderId: LeaderId): boolean 
   return true;
 }
 
+/** Lure of the Dark Side's whole effect on one captured leader: turn them and,
+ *  "if successful against Luke Skywalker, the Rebel player loses 1 reputation".
+ *  Either Luke counts (#947) — RR p.8 (Leaders): "Treat Luke Skywalker (Jedi)
+ *  as Luke Skywalker for all card abilities and action card restrictions."
+ *  The result goes on the mission's report so both players are told. */
+export function lureToDarkSide(G: GameState, leaderId: LeaderId): boolean {
+  if (!flipLeaderToImperial(G, leaderId)) return false;
+  const outcome = [`${G.catalog.leaders[leaderId]?.name ?? leaderId} is now an Imperial leader for the rest of the game.`];
+  if (leaderId === 'luke-skywalker' || leaderId === 'luke-skywalker-jedi') {
+    const before = G.reputationMarker;
+    loseReputation(G, 1);
+    outcome.push(`The Rebels lose 1 reputation: the reputation marker moves from ${before} to ${G.reputationMarker}.`);
+  }
+  const report = G.missionReports?.[G.missionReports.length - 1];
+  if (report?.missionId === 'lure-of-the-dark-side') report.outcome = outcome;
+  return true;
+}
+
 /** Eliminate a leader (returned to the box, cannot re-enter the game). */
 export function eliminateLeader(G: GameState, side: Side, leaderId: LeaderId): void {
   const f = faction(G, side);

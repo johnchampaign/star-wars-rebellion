@@ -1162,7 +1162,7 @@ const seekYoda: EffectHandler = (G, ctx) => {
 const lureOfTheDarkSide: EffectHandler = (G, ctx) => {
   // RAW: target a captured Rebel leader and flip them with the Dark Side
   // ring. Empire picks WHICH captured leader (when multiple available).
-  // Bonus reputation loss if Luke is flipped.
+  // Bonus reputation loss if Luke (either one) is flipped.
   const sysId = ctx.targetSystemId;
   if (!G.empire.capturedLeaders || G.empire.capturedLeaders.length === 0) return true;
   const candidates = G.empire.capturedLeaders
@@ -1170,9 +1170,7 @@ const lureOfTheDarkSide: EffectHandler = (G, ctx) => {
     .map((c) => c.leaderId);
   if (candidates.length === 0) return true;
   if (candidates.length === 1) {
-    const lid = candidates[0];
-    const ok = M.flipLeaderToImperial(G, lid);
-    if (ok && lid === 'luke-skywalker') M.loseReputation(G, 1);
+    M.lureToDarkSide(G, candidates[0]);
     return true;
   }
   G.pendingChoice = {

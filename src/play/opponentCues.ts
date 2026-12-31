@@ -366,7 +366,7 @@ function buildCue(G: GameState, n: Named, g: Group, opp: Side): OpponentCue | nu
         break;
       case 'gain-reputation':
       case 'lose-reputation':
-        cue.details.push(`Reputation marker now ${q.newValue}`);
+        cue.details.push(`The Rebels ${e.kind === 'gain-reputation' ? 'gain' : 'lose'} 1 reputation (marker now ${q.newValue})`);
         break;
       default: break;
     }
