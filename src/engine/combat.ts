@@ -897,7 +897,7 @@ function runTheater(G: GameState, c: CombatState, theater: Theater): void {
         c.flags = c.flags ?? {};
         (c.flags.retreatIgnoresTransport ??= {})[side] = true;
         c.cinematicTacticDoneThisRound.push(key);
-        log(G, { kind: 'cinematic-escape-plan', side, payload: { theater, round: c.round } });
+        log(G, { kind: 'cinematic-escape-plan', side, payload: { theater, round: c.round, card: sel.cardId } });
         c.flags.escapePlanCancel = { cancelKey: `${other(side)}:${theater}:${c.round}` };
         if (postRetreatChoice(G, c, side)) return; // paused for the retreat decision
         // Can't actually retreat (no destination/leader) — no cancel.
@@ -1816,7 +1816,7 @@ export function resolveCombatAttackerTactics(
           ? `rerolled ${rerolls} blank dice → ${landed.join(', ')}`
           : `rerolled ${before.join(', ')} → ${landed.join(', ')}`,
       });
-      log(G, { kind: 'combat-tactic', side: pa.side, payload: {
+      log(G, { kind: 'combat-tactic', side: pa.side, payload: { round: c.round, theater: pa.theater,
         card: cid, rerolls, before, after: landed,
       }});
     }
@@ -1842,7 +1842,7 @@ export function resolveCombatAttackerTactics(
     pa.bonusDamage += amount;
     (pa.bonusDamageSources ??= []).push({ source: cid, amount });
     pa.tacticsPlayed.push({ card: cid, detail: `+${amount} damage` });
-    log(G, { kind: 'combat-tactic', side: pa.side, payload: { card: cid, bonusDamage: amount } });
+    log(G, { kind: 'combat-tactic', side: pa.side, payload: { round: c.round, theater: pa.theater, card: cid, bonusDamage: amount } });
   }
 
   // No Escape (free space tactic): "your opponent cannot retreat this round."
@@ -1859,7 +1859,7 @@ export function resolveCombatAttackerTactics(
       c.flags.cannotRetreatThisRound ??= {};
       c.flags.cannotRetreatThisRound[opp] = true;
       pa.tacticsPlayed.push({ card: cid, detail: 'No Escape: opponent cannot retreat this round' });
-      log(G, { kind: 'combat-tactic', side: pa.side, payload: { card: cid, suppressesRetreat: true } });
+      log(G, { kind: 'combat-tactic', side: pa.side, payload: { round: c.round, theater: pa.theater, card: cid, suppressesRetreat: true } });
     }
   }
 
@@ -1978,7 +1978,7 @@ export function resolveCombatDefenderTactics(
       c.flags.cannotRetreatThisRound ??= {};
       c.flags.cannotRetreatThisRound[pa.side] = true;
       pa.tacticsPlayed.push({ card: cid, detail: 'No Escape: opponent cannot retreat this round' });
-      log(G, { kind: 'combat-tactic', side: defenderSide, payload: { card: cid, suppressesRetreat: true } });
+      log(G, { kind: 'combat-tactic', side: defenderSide, payload: { round: c.round, theater: pa.theater, card: cid, suppressesRetreat: true } });
     }
   }
 
@@ -1990,7 +1990,7 @@ export function resolveCombatDefenderTactics(
       discardCard(G, defHand, cid);
       blocks++;
       pa.tacticsPlayed.push({ card: cid, detail: 'blocked 1 damage' });
-      log(G, { kind: 'combat-tactic', side: defenderSide, payload: { card: cid, blocked: 1 } });
+      log(G, { kind: 'combat-tactic', side: defenderSide, payload: { round: c.round, theater: pa.theater, card: cid, blocked: 1 } });
     } else if (cid.includes('dig-in') || cid.includes('outmaneuver')) {
       // RAW: "Discard 1 [ground/space] tactic card from your hand to block up
       // to 2 damage." Playing the card requires sacrificing one OTHER tactic
@@ -2008,7 +2008,7 @@ export function resolveCombatDefenderTactics(
       discardCard(G, defHand, sacrifice);
       blocks += 2;
       pa.tacticsPlayed.push({ card: cid, detail: `blocked up to 2 (discarded ${sacrifice})` });
-      log(G, { kind: 'combat-tactic', side: defenderSide, payload: { card: cid, blocked: 2, discarded: sacrifice } });
+      log(G, { kind: 'combat-tactic', side: defenderSide, payload: { round: c.round, theater: pa.theater, card: cid, blocked: 2, discarded: sacrifice } });
     }
   }
   // Clear the defender-tactics choice before finalizeAttack runs — it may
@@ -2073,7 +2073,7 @@ function finalizeAttack(G: GameState, c: CombatState, blocksApplied: number, blo
   // force-converted the max, which wasted black hits the player wanted to
   // keep on black-health ships (e.g. finishing a TIE after the Star
   // Destroyer was already dead — player report #171). Instead, mark up to
-  // 2 black hits as `convertible`: isLegalTarget (below) lets a convertible
+  // 2 black hits as `convertible`: isLegalHitTarget lets a convertible
   // black hit strike a red-health unit OR a black-health unit, so the
   // attacker's per-hit damage-assignment picks BECOME the conversion
   // choice. Capping the marks at 2 enforces the "up to 2" limit.
@@ -2118,39 +2118,8 @@ function finalizeAttack(G: GameState, c: CombatState, blocksApplied: number, blo
   const liveTargets = unitsOf(G, other(pa.side), c.systemId, pa.theater)
     .filter((u) => c.cinematic || !stagedSet.has(u.instanceId));
 
-  // RoE Shield Bunker (rules p.8): "Death Stars and DSUC cannot be destroyed
-  // or be assigned damage when a Shield Bunker is in the system." Filter the
-  // Death Star and DSUC out of the eligible-targets list while a Shield
-  // Bunker survives in the system. Death Star itself has health.color===null
-  // and is already excluded by the line below, but for DSUC (red 4 health,
-  // damageable in base game) the Shield Bunker protection is decisive.
-  // Symmetric: Rebels don't have Shield Bunkers, so this only protects
-  // Imperial Death Stars / DSUC. The shield-bunker plans-block (DS Plans
-  // objective) is enforced separately in the DSP path. As soon as all
-  // Shield Bunkers are destroyed in the system, protection lapses naturally
-  // because this reads live `c.systemId` ground units.
-  const shieldBunkerProtects = (typeId: string): boolean => {
-    if (!G.expansion?.enabled) return false;
-    if (typeId !== 'death-star' && typeId !== 'death-star-under-construction') return false;
-    const ss = G.map.systems[c.systemId];
-    return (ss?.units ?? []).some(
-      (u) => u.side === 'Empire' && u.typeId === 'shield-bunker',
-    );
-  };
-
-  const isLegalTarget = (h: Hit, u: UnitInstance): boolean => {
-    const t = G.catalog.unitTypes[u.typeId];
-    if (!t || t.health.color === null) return false; // undamageable
-    if (shieldBunkerProtects(u.typeId)) return false; // RoE Shield Bunker
-    if (h.face === 'direct-hit') return true;
-    // Target the Star Destroyers: a convertible black hit may strike a
-    // red-health unit as if it were red (in addition to black-health units).
-    if (h.convertible && t.health.color === 'red') return true;
-    return h.color !== null && t.health.color === h.color;
-  };
-
   const targetsByHit: string[][] = applicableHits.map(
-    (h) => liveTargets.filter((u) => isLegalTarget(h, u)).map((u) => u.instanceId)
+    (h) => liveTargets.filter((u) => isLegalHitTarget(G, c, h, u)).map((u) => u.instanceId)
   );
 
   // No work to do → record report and finish. Blocks that meet or exceed the
@@ -2206,6 +2175,31 @@ function finalizeAttack(G: GameState, c: CombatState, blocksApplied: number, blo
   log(G, { kind: 'choice-request', side: pa.side, payload: {
     kind: 'CombatAssignDamage', theater: pa.theater, hits: applicableHits.length, blocksApplied,
   }});
+}
+
+/** RoE Shield Bunker (rules p.8): "Death Stars and DSUC cannot be destroyed or
+ *  be assigned damage when a Shield Bunker is in the system." The Death Star is
+ *  undamageable anyway (health.color === null); for the DSUC (red, 4 health)
+ *  the bunker is decisive. Reads live units, so the protection lapses as soon as
+ *  the last bunker goes. The Death Star Plans block is enforced separately. */
+function shieldBunkerProtects(G: GameState, c: CombatState, typeId: string): boolean {
+  if (!G.expansion?.enabled) return false;
+  if (typeId !== 'death-star' && typeId !== 'death-star-under-construction') return false;
+  return (G.map.systems[c.systemId]?.units ?? []).some((u) => u.side === 'Empire' && u.typeId === 'shield-bunker');
+}
+
+/** May this hit be assigned to that enemy unit? Colours must match, except for
+ *  direct hits and for a black hit converted by Target the Star Destroyers. */
+export function isLegalHitTarget(
+  G: GameState, c: CombatState,
+  h: { color: DieColor | null; face: string; convertible?: boolean }, u: UnitInstance,
+): boolean {
+  const t = G.catalog.unitTypes[u.typeId];
+  if (!t || t.health.color === null) return false; // undamageable
+  if (shieldBunkerProtects(G, c, u.typeId)) return false;
+  if (h.face === 'direct-hit') return true;
+  if (h.convertible && t.health.color === 'red') return true;
+  return h.color !== null && t.health.color === h.color;
 }
 
 /** Apply the attacker's per-hit target picks, then push the attack report
@@ -2536,7 +2530,7 @@ function applySpecialTacticEffect(G: GameState, c: CombatState, side: Side, card
     }
     for (const d of drawn) hand.push(d);
     pa.tacticsPlayed.push({ card: cardId, detail: `Brilliant Strategy: +${drawn.length} cards` });
-    log(G, { kind: 'combat-tactic', side, payload: { card: cardId, drew: drawn } });
+    log(G, { kind: 'combat-tactic', side, payload: { round: c.round, theater: pa.theater, card: cardId, drew: drawn } });
     return;
   }
   if (cardId.includes('bombardment')) {
@@ -2557,7 +2551,7 @@ function applySpecialTacticEffect(G: GameState, c: CombatState, side: Side, card
     pa.bonusDamage += bestRed;
     if (bestRed > 0) (pa.bonusDamageSources ??= []).push({ source: cardId, amount: bestRed });
     pa.tacticsPlayed.push({ card: cardId, detail: `Bombardment: +${bestRed} damage` });
-    log(G, { kind: 'combat-tactic', side, payload: { card: cardId, bombardment: bestRed } });
+    log(G, { kind: 'combat-tactic', side, payload: { round: c.round, theater: pa.theater, card: cardId, bombardment: bestRed } });
     return;
   }
   if (cardId.includes('unstoppable-assault')) {
@@ -2569,7 +2563,7 @@ function applySpecialTacticEffect(G: GameState, c: CombatState, side: Side, card
     G.pendingCombat!.flags.cannotBlockUntilStepEnd ??= {};
     G.pendingCombat!.flags.cannotBlockUntilStepEnd[opp] = true;
     pa.tacticsPlayed.push({ card: cardId, detail: 'Unstoppable Assault: opponent cannot block' });
-    log(G, { kind: 'combat-tactic', side, payload: { card: cardId, suppressesBlock: true } });
+    log(G, { kind: 'combat-tactic', side, payload: { round: c.round, theater: pa.theater, card: cardId, suppressesBlock: true } });
     return;
   }
   if (cardId.includes('no-escape')) {
@@ -2579,7 +2573,7 @@ function applySpecialTacticEffect(G: GameState, c: CombatState, side: Side, card
     G.pendingCombat!.flags.cannotRetreatThisRound ??= {};
     G.pendingCombat!.flags.cannotRetreatThisRound[opp] = true;
     pa.tacticsPlayed.push({ card: cardId, detail: 'No Escape: opponent cannot retreat this round' });
-    log(G, { kind: 'combat-tactic', side, payload: { card: cardId, suppressesRetreat: true } });
+    log(G, { kind: 'combat-tactic', side, payload: { round: c.round, theater: pa.theater, card: cardId, suppressesRetreat: true } });
     return;
   }
   if (cardId.includes('escape-plan')) {
@@ -2588,7 +2582,7 @@ function applySpecialTacticEffect(G: GameState, c: CombatState, side: Side, card
     G.pendingCombat!.flags.retreatIgnoresTransport ??= {};
     G.pendingCombat!.flags.retreatIgnoresTransport[side] = true;
     pa.tacticsPlayed.push({ card: cardId, detail: 'Escape Plan: retreat ignores transport' });
-    log(G, { kind: 'combat-tactic', side, payload: { card: cardId, retreatTransport: false } });
+    log(G, { kind: 'combat-tactic', side, payload: { round: c.round, theater: pa.theater, card: cardId, retreatTransport: false } });
     return;
   }
   // Damage-boost cards (Onslaught / Take It Down / Critical Hit). These need a
@@ -2606,13 +2600,13 @@ function applySpecialTacticEffect(G: GameState, c: CombatState, side: Side, card
     pa.bonusDamage += boost;
     (pa.bonusDamageSources ??= []).push({ source: cardId, amount: boost });
     pa.tacticsPlayed.push({ card: cardId, detail: `+${boost} damage` });
-    log(G, { kind: 'combat-tactic', side, payload: { card: cardId, bonusDamage: boost } });
+    log(G, { kind: 'combat-tactic', side, payload: { round: c.round, theater: pa.theater, card: cardId, bonusDamage: boost } });
     return;
   }
 
   // Unknown special card — log only.
   pa.tacticsPlayed.push({ card: cardId, detail: 'played (effect not yet wired)' });
-  log(G, { kind: 'combat-tactic', side, payload: { card: cardId, viaSpecial: true } });
+  log(G, { kind: 'combat-tactic', side, payload: { round: c.round, theater: pa.theater, card: cardId, viaSpecial: true } });
 }
 
 // ============================================================================
@@ -3361,6 +3355,12 @@ export function resolveCinematicTacticSelect(
   return { ok: true };
 }
 
+/** Names the unit a card's damage landed on, for the battle board (#944). */
+function hitOn(G: GameState, c: CombatState, instanceId: string, damage: number): { typeId: string; damage: number }[] {
+  const typeId = unitsInSystem(G, c.systemId).find((u) => u.instanceId === instanceId)?.typeId;
+  return typeId ? [{ typeId, damage }] : [];
+}
+
 /** Resolve a cinematic targeted-deal pick (#290): apply the card's burst to the
  *  enemy unit the player chose, staging it if killed, then re-enter runCombat.
  *  The card was already discarded when the choice was posted. */
@@ -3386,7 +3386,7 @@ export function resolveCinematicTargetPick(
     const remaining = pc.amount - 1;
     log(G, { kind: 'cinematic-tactic-play', side: pc.side, payload: {
       cardId: ctx?.cardId, ability: ctx?.useTop ? 'primary' : 'secondary',
-      theater: pc.theater, targetDealt: 1, target: instanceId,
+      theater: pc.theater, round: c.round, targetDealt: 1, target: instanceId, hitUnits: hitOn(G, c, instanceId, 1),
     }});
     if (remaining > 0) {
       // Recompute targets, excluding now-doomed units (more damage on a staged
@@ -3420,7 +3420,7 @@ export function resolveCinematicTargetPick(
         if (d) (c.theaterStaged ??= []).push(live[0]);
         log(G, { kind: 'cinematic-tactic-play', side: pc.side, payload: {
           cardId: ctx?.cardId, ability: ctx?.useTop ? 'primary' : 'secondary',
-          theater: pc.theater, targetDealt: 1, target: live[0], auto: true,
+          theater: pc.theater, round: c.round, targetDealt: 1, target: live[0], hitUnits: hitOn(G, c, live[0], 1), auto: true,
         }});
       }
     }
@@ -3428,7 +3428,7 @@ export function resolveCinematicTargetPick(
     applyChosenTargetDeal(G, c, instanceId, pc.amount);
     log(G, { kind: 'cinematic-tactic-play', side: pc.side, payload: {
       cardId: ctx?.cardId, ability: ctx?.useTop ? 'primary' : 'secondary',
-      theater: pc.theater, targetDealt: pc.amount, target: instanceId,
+      theater: pc.theater, round: c.round, targetDealt: pc.amount, target: instanceId, hitUnits: hitOn(G, c, instanceId, pc.amount),
     }});
   }
   if (c.flags) c.flags.cinematicTargetPick = undefined;
@@ -3464,13 +3464,14 @@ export function resolveCinematicDestroyPick(
   const c = G.pendingCombat;
   if (!c) return { ok: false, reason: 'no-pending-combat' };
   if (!pc.candidates.includes(instanceId as UnitInstanceId)) return { ok: false, reason: 'not-a-candidate' };
+  const destroyedType = unitsInSystem(G, c.systemId).find((u) => u.instanceId === instanceId)?.typeId;
   applyChosenDestroy(G, c, instanceId);
   // Name the card, matching the auto-resolve path's logPlay. Without cardId a
   // reader (or a problem report) sees only "a unit was destroyed" with no way
   // to tell which card did it.
   log(G, { kind: 'cinematic-tactic-play', side: pc.side, payload: {
     cardId: pc.cardId, ability: pc.useTop ? 'primary' : 'secondary',
-    theater: pc.theater, destroyed: instanceId,
+    theater: pc.theater, round: c.round, destroyed: instanceId, destroyedType,
   }});
   G.pendingChoice = undefined;
   runCombat(G);

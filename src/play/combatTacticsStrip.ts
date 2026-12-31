@@ -21,6 +21,12 @@ export interface PlayedTactic {
    *  'no effect'. Base-game plays get one from baseTacticNote ('+1 damage',
    *  'blocked 2'…); undefined only when the payload says nothing useful. */
   note?: string;
+  /** Combat round and theatre it was played in; missing on older logs. */
+  round?: number;
+  theater?: string;
+  /** The log payload, for the full sentence (tacticLines). */
+  outcome: 'played' | 'cancelled' | 'no-ability' | 'may-retreat';
+  payload: Record<string, unknown>;
 }
 
 /** What a base-game tactic DID, read off its `combat-tactic` payload. The strip
@@ -54,6 +60,10 @@ export function playedTacticsFor(turnLog: readonly LogEntry[], systemId: string)
   }
   if (beginIdx < 0) return [];
   const out: PlayedTactic[] = [];
+  const at = (e: LogEntry): Pick<PlayedTactic, 'round' | 'theater' | 'payload'> => {
+    const p = (e.payload ?? {}) as Record<string, unknown>;
+    return { round: p.round as number | undefined, theater: p.theater as string | undefined, payload: p };
+  };
   for (let i = beginIdx + 1; i < turnLog.length; i++) {
     const e = turnLog[i];
     if (e.kind === 'combat-end') break;
@@ -67,11 +77,19 @@ export function playedTacticsFor(turnLog: readonly LogEntry[], systemId: string)
       || e.kind === 'cinematic-tactic-no-ability') && e.side) {
       const card = (e.payload as { card?: string })?.card;
       if (card) {
-        out.push({ side: e.side as Side, card,
+        out.push({ side: e.side as Side, card, ...at(e),
+          outcome: e.kind === 'cinematic-tactic-cancelled' ? 'cancelled'
+            : e.kind === 'cinematic-tactic-no-ability' ? 'no-ability' : 'played',
           note: e.kind === 'cinematic-tactic-cancelled' ? 'cancelled'
             : e.kind === 'cinematic-tactic-no-ability' ? 'no effect'
             : baseTacticNote(e.payload) });
       }
+      continue;
+    }
+    // Escape Plan's top ability is logged by its own kind (it opens a retreat).
+    if (e.kind === 'cinematic-escape-plan' && e.side) {
+      const card = (e.payload as { card?: string })?.card;
+      if (card) out.push({ side: e.side as Side, card, note: 'top · may retreat', outcome: 'may-retreat', ...at(e) });
       continue;
     }
     if (e.kind === 'cinematic-tactic-play' && e.side) {
@@ -97,7 +115,7 @@ export function playedTacticsFor(turnLog: readonly LogEntry[], systemId: string)
       // AI's attack then lands with no pause, so without this a player can't
       // tell the order flipped (#795).
       if (p.resolveFirst) bits.push(`${p.resolveFirst} attacks first`);
-      out.push({ side: e.side as Side, card: p.cardId, note: bits.join(' · ') || undefined });
+      out.push({ side: e.side as Side, card: p.cardId, note: bits.join(' · ') || undefined, outcome: 'played', ...at(e) });
     }
   }
   return out;
@@ -107,6 +125,86 @@ export function playedTacticsFor(turnLog: readonly LogEntry[], systemId: string)
 export function playedTacticsForCombat(G: GameState): PlayedTactic[] {
   const sys = G.pendingCombat?.systemId;
   return sys ? playedTacticsFor(G.turnLog, sys) : [];
+}
+
+export interface TacticLine {
+  side: Side;
+  card: string;
+  round?: number;
+  theater?: string;
+  /** What it did, in words: "2 damage to Star Destroyer". */
+  text: string;
+  /** Played, but its abilities did nothing. */
+  fizzled: boolean;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** One sentence per played card (#944). A "deal 2" card logs each point the
+ *  player placed separately, so its entries are gathered into one line. */
+export function tacticLines(G: GameState, played: readonly PlayedTactic[]): TacticLine[] {
+  const unit = (id: unknown) => G.catalog.unitTypes[id as string]?.name;
+  const the = (s: Side) => (s === 'Rebel' ? 'the Rebels' : 'the Empire');
+  const groups: PlayedTactic[][] = [];
+  for (const p of played) {
+    const last = groups[groups.length - 1];
+    const prev = last?.[last.length - 1];
+    const samePlay = !!prev && prev.card === p.card && prev.side === p.side && prev.round === p.round
+      && prev.payload.targetDealt === 1 && p.payload.targetDealt === 1 && p.round !== undefined;
+    if (samePlay) last.push(p); else groups.push([p]);
+  }
+  return groups.map((g) => {
+    const { side, card, round, theater, outcome, note } = g[0];
+    const p = g[0].payload;
+    const foe: Side = side === 'Rebel' ? 'Empire' : 'Rebel';
+    const line = (text: string, fizzled = false): TacticLine => ({ side, card, round, theater, text, fizzled });
+    if (outcome === 'cancelled') return line(`cancelled by ${the(foe)}, so it did nothing`, true);
+    if (outcome === 'no-ability') return line('discarded without using either ability', true);
+    if (outcome === 'may-retreat') return line(`${the(side)} may retreat at once`);
+    // Base-game cards already say what they did in a few words.
+    if (p.cardId === undefined) return line(note ?? 'played');
+
+    const bits: string[] = [];
+    const sum = (k: string) => g.reduce((n, x) => n + ((x.payload[k] as number | undefined) ?? 0), 0);
+    const damage = sum('dealt') + sum('targetDealt') + sum('condDealt');
+    if (damage > 0) {
+      const byType = new Map<string, number>();
+      for (const x of g) for (const h of (x.payload.hitUnits as { typeId: string; damage: number }[] | undefined) ?? []) {
+        byType.set(h.typeId, (byType.get(h.typeId) ?? 0) + h.damage);
+      }
+      bits.push(byType.size === 0 ? `${damage} damage`
+        : [...byType].map(([t, n]) => `${n} damage to ${unit(t) ?? t}`).join(', '));
+    } else if (p.condMet === false) return line('its condition was not met, so it did nothing', true);
+    else if ('dealt' in p || 'targetDealt' in p || 'condDealt' in p) return line('nothing it could damage', true);
+    if ('destroyed' in p) {
+      if (!p.destroyed) return line('nothing it could destroy', true);
+      bits.push(`destroyed ${unit(p.destroyedType) ?? unit(p.destroyed) ?? 'a unit'}`);
+    }
+    if (p.gained) bits.push(`gained ${unit(p.gained) ?? String(p.gained)}`);
+    const pv = p.prevent as { red?: number; black?: number; directHit?: number } | undefined;
+    if (pv) {
+      const w = [pv.red && plural(pv.red, 'red hit'), pv.black && plural(pv.black, 'black hit'),
+        pv.directHit && plural(pv.directHit, 'direct hit')].filter(Boolean);
+      if (w.length) bits.push(`prevents up to ${w.join(' and ')}`);
+    }
+    const cancel = p.cancel as { applied?: boolean; note?: string } | undefined;
+    if (cancel) {
+      bits.push(cancel.applied ? `cancels ${foe === 'Rebel' ? "the Rebels'" : "the Empire's"} card`
+        : cancel.note === 'extra card cannot cancel' ? "an extra card can't cancel"
+        : 'too late to cancel the other card');
+    }
+    if (p.resolveFirst) bits.push(`${the(p.resolveFirst as Side)} attack${p.resolveFirst === 'Empire' ? 's' : ''} first`);
+    const lock = p.lockDeck as { side?: Side } | undefined;
+    if (lock?.side) bits.push(`${the(lock.side)} can't play a ${theater ?? ''} tactic card next round`.replace('  ', ' '));
+    if (p.deferredRemoveDamage) bits.push(`removes up to ${p.deferredRemoveDamage} damage after the attacks`);
+    if (p.deferredShieldAbsorb) bits.push(`a structure takes up to ${p.deferredShieldAbsorb} of the damage after the attacks`);
+    if (p.specialLock) bits.push(`${the(foe)} can't use specials to remove damage this round`);
+    if (p.queued === 'end-of-round-capture') bits.push('may capture a leader at the end of the round');
+    if (p.queued === 'rogue-one-post-retreat') bits.push('pays off if a unit retreats this round');
+    if (p.queued === 'confrontation-end-of-round') bits.push('pays off at the end of the round');
+    if (p.extra) bits.push('gives an extra card');
+    return line(bits.join('; ') || note || 'played');
+  });
 }
 
 /** What the Shield Generator gave the Rebel at the start of this round's ground

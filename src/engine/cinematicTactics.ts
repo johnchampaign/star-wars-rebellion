@@ -324,6 +324,9 @@ function bothHaveTheater(G: GameState, c: CombatState, theater: Theater): boolea
       && unitsOf(G, 'Empire', c.systemId, theater).length > 0;
 }
 
+/** Units a card's damage landed on, logged so the battle board can name them (#944). */
+type HitUnit = { typeId: string; damage: number };
+
 /** Resolve a deal-damage ability: assign `amount` damage one-at-a-time to the
  *  cheapest-to-kill eligible enemy unit (colour-matched; uncoloured hits any
  *  red/black-health unit). Per RoE cinematic rules (p.8) the damage is only
@@ -333,8 +336,9 @@ function bothHaveTheater(G: GameState, c: CombatState, theater: Theater): boolea
  *  re-checks before destroying. Already-staged units are skipped so the damage
  *  spreads to the next target ("a card that deals more than 1 damage can be
  *  split among multiple units"). */
-function resolveDeal(G: GameState, c: CombatState, side: Side, theater: Theater, eff: DealEffect): number {
+function resolveDeal(G: GameState, c: CombatState, side: Side, theater: Theater, eff: DealEffect): { dealt: number; hitUnits: HitUnit[] } {
   let dealt = 0;
+  const hitUnits: HitUnit[] = [];
   const staged = (c.theaterStaged ??= []);
   for (let i = 0; i < eff.amount; i++) {
     const candidates = unitsOf(G, other(side), c.systemId, theater).filter((u) => {
@@ -354,9 +358,10 @@ function resolveDeal(G: GameState, c: CombatState, side: Side, theater: Theater,
     const target = candidates[0];
     const dead = M.damageUnit(G, target.instanceId, 1);
     dealt++;
+    hitUnits.push({ typeId: target.typeId, damage: 1 });
     if (dead) staged.push(target.instanceId); // destroyed at end of round, not now
   }
-  return dealt;
+  return { dealt, hitUnits };
 }
 
 /** Resolve a prevent ability: reduce the OPPONENT's next attack in this
@@ -609,21 +614,24 @@ export function applyCinematicAbility(
   const ab = useTop ? abilities[0] : abilities[1];
   const f = side === 'Rebel' ? G.rebel : G.empire;
   const logPlay = (extra: Record<string, unknown>) => log(G, { kind: 'cinematic-tactic-play', side, payload: {
-    cardId, ability: useTop ? 'primary' : 'secondary', theater, ...extra,
+    cardId, ability: useTop ? 'primary' : 'secondary', theater, round: c.round, ...extra,
   }});
   if (ab.kind === 'deal') {
-    logPlay({ dealt: resolveDeal(G, c, side, theater, ab) });
+    logPlay(resolveDeal(G, c, side, theater, ab));
   } else if (ab.kind === 'prevent') {
     resolvePrevent(c, side, ab);
     if (ab.extra) grantExtraCard(c, side, theater);
     logPlay({ prevent: { red: ab.red, black: ab.black, directHit: ab.directHit }, extra: !!ab.extra });
   } else if (ab.kind === 'condDeal') {
     const ok = condHolds(G, c, side, theater, ab.cond);
-    logPlay({ condDealt: ok ? resolveDeal(G, c, side, theater, { kind: 'deal', amount: ab.amount, color: ab.color }) : 0, cond: ab.cond, condMet: ok });
+    const { dealt, hitUnits } = ok ? resolveDeal(G, c, side, theater, { kind: 'deal', amount: ab.amount, color: ab.color }) : { dealt: 0, hitUnits: [] };
+    logPlay({ condDealt: dealt, hitUnits, cond: ab.cond, condMet: ok });
   } else if (ab.kind === 'targetDeal') {
-    logPlay({ targetDealt: resolveTargetDeal(G, c, side, theater, ab) });
+    const { dealt, hitUnits } = resolveTargetDeal(G, c, side, theater, ab);
+    logPlay({ targetDealt: dealt, hitUnits });
   } else if (ab.kind === 'destroy') {
-    logPlay({ destroyed: resolveDestroy(G, c, side, theater, ab) });
+    const destroyed = resolveDestroy(G, c, side, theater, ab);
+    logPlay({ destroyed, destroyedType: destroyed ?? undefined });
   } else if (ab.kind === 'gain') {
     M.deployUnit(G, side, ab.typeId, c.systemId);
     if (ab.prevent) resolvePrevent(c, side, { kind: 'prevent', ...ab.prevent });
@@ -1084,9 +1092,9 @@ export function resolveCinematicRetreatTriggers(G: GameState, c: CombatState): b
 /** Targeted deal — assign `amount` damage to the cheapest-to-kill enemy unit
  *  of the target class. Concentrates all damage on a single best target
  *  (RAW: "deal N damage to A capital ship" / "to 1 AT-AT or AT-ST"). */
-function resolveTargetDeal(G: GameState, c: CombatState, side: Side, theater: Theater, eff: TargetDealEffect): number {
+function resolveTargetDeal(G: GameState, c: CombatState, side: Side, theater: Theater, eff: TargetDealEffect): { dealt: number; hitUnits: HitUnit[] } {
   const candidates = targetClassUnits(G, c, side, theater, eff.targetClass);
-  if (candidates.length === 0) return 0;
+  if (candidates.length === 0) return { dealt: 0, hitUnits: [] };
   candidates.sort((a, b) => {
     const ra = (G.catalog.unitTypes[a.typeId]?.health.value ?? 0) - a.damage;
     const rb = (G.catalog.unitTypes[b.typeId]?.health.value ?? 0) - b.damage;
@@ -1097,7 +1105,7 @@ function resolveTargetDeal(G: GameState, c: CombatState, side: Side, theater: Th
   // RoE cinematic: stage for end-of-round destruction rather than destroying
   // now (finalizeTheaterDestructions re-checks, so a heal this round can save).
   if (dead) (c.theaterStaged ??= []).push(target.instanceId);
-  return eff.amount;
+  return { dealt: eff.amount, hitUnits: [{ typeId: target.typeId, damage: eff.amount }] };
 }
 
 /** Is the chosen ability a targeted-deal (Tow Cables / Ion Blast)? Returns the

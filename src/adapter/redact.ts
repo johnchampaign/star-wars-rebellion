@@ -88,7 +88,7 @@ export const PUBLIC_LOG_KINDS: ReadonlySet<string> = new Set([
   // played" strip never showed the opponent's card (#794).
   'cinematic-tactic-play', 'cinematic-tactic-cancelled', 'cinematic-tactic-no-ability',
   'cinematic-reroll', 'cinematic-prevent-applied', 'cinematic-remove-damage',
-  'cinematic-shield-absorb',
+  'cinematic-shield-absorb', 'cinematic-escape-plan',
   // Cards taken back come from a faceup pile; a base-game draw logs only a count (#940).
   'shield-generator-draw',
   'destroy-unit', 'assault-destroy', 'destroy-up-to-health',
@@ -190,7 +190,13 @@ export function logEntryVisibleTo(
 function redactLog(
   log: GameState['turnLog'], viewer: Side | null, baseHidden: boolean, baseSystemId: string | undefined,
 ): GameState['turnLog'] {
-  return log.filter((e) => logEntryVisibleTo(e, viewer, baseHidden, baseSystemId));
+  return log.filter((e) => logEntryVisibleTo(e, viewer, baseHidden, baseSystemId)).map((e) => {
+    // Brilliant Strategy and the "draw 3 tactic cards" action cards are public
+    // plays, but WHICH cards were drawn is the drawer's hand: others get a count.
+    const drew = (e.payload as { drew?: unknown } | undefined)?.drew;
+    if (!Array.isArray(drew) || (viewer != null && (e as { side?: Side }).side === viewer)) return e;
+    return { ...e, payload: { ...(e.payload as object), drew: hide(drew as string[]) } } as typeof e;
+  });
 }
 
 /** System-activation reports are public: board positions, including the Rebel

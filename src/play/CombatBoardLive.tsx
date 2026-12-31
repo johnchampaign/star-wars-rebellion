@@ -13,10 +13,11 @@ import * as _combat from '../engine/combat';
 import { makeOnlineCombat } from '../online/onlineEngine';
 import type { RebellionAction } from '../adapter/rebellionAction';
 import { stepOnce as aiStepOnce } from './randomAI';
-import { playedTacticsForCombat, playedCombatActionsForCombat, shieldGeneratorDrawForCombat } from './combatTacticsStrip';
+import { playedTacticsForCombat, playedCombatActionsForCombat, shieldGeneratorDrawForCombat, tacticLines, type TacticLine } from './combatTacticsStrip';
+import { assignmentOutcomes, combatUnits, firstToAttack, idleDice, rerollSuggestion, unitOutcome, type IdleReason, type UnitOutcome } from './combatHints';
 import { vmodAssetUrl, CARD_IMAGE_BASE, UNIT_IMAGE_BASE } from '../data/loadAssets';
 import { unitImageUrl, getUnitStyle } from './unitImages';
-import { cinematicTopConditionNote } from '../engine/cinematicTactics';
+import { cinematicTopConditionNote, targetDealAbilityFor } from '../engine/cinematicTactics';
 import { useMedia, useNarrow, SMALL_QUERY } from './useNarrow';
 
 // Active combat engine handle. Module-level so the component + any helpers
@@ -522,23 +523,7 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
         faceupSide={c.flags?.goodIntelActive ? 'Rebel' : null}
       />
 
-      {playedTactics.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6, fontSize: 12 }}>
-          <span style={{ color: '#888' }}>Tactics played:</span>
-          {playedTactics.map((p, i) => (
-            <span key={i} style={{
-              background: '#0c0d10', border: `1px solid ${SIDE_COLOR[p.side]}88`,
-              borderRadius: 3, padding: '2px 6px',
-            }}>
-              <span style={{ color: SIDE_COLOR[p.side], fontWeight: 700, marginRight: 4 }}>{p.side}</span>
-              <CardHover G={G} cardId={p.card}>
-                {G.catalog.tactics[p.card]?.name ?? p.card}
-              </CardHover>
-              {p.note && <span style={{ color: '#9a9a9e', fontSize: 11, marginLeft: 5 }}>({p.note})</span>}
-            </span>
-          ))}
-        </div>
-      )}
+      <PlayedTactics G={G} lines={tacticLines(G, playedTactics)} round={c.round} />
 
       {shieldDraw && (
         <div style={{ marginTop: 6, fontSize: 12 }}>
@@ -778,7 +763,7 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
           <CombatAddLeaderPanel G={G} choice={pc} onPersist={onPersist} />
         )}
         {pc?.kind === 'CinematicTacticSelect' && isHumanDecision && (
-          <CinematicTacticSelectPanel G={G} choice={pc} onPersist={onPersist} />
+          <CinematicTacticSelectPanel key={`${pc.round}:${pc.theater}:${!!pc.extra}`} G={G} choice={pc} onPersist={onPersist} />
         )}
         {pc?.kind === 'RogueOneChoice' && isHumanDecision && (
           <RogueOneChoicePanel G={G} choice={pc} onPersist={onPersist} />
@@ -790,13 +775,13 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
           <TractorBeamCapturePanel G={G} choice={pc} onPersist={onPersist} />
         )}
         {pc?.kind === 'CinematicReroll' && isHumanDecision && (
-          <CinematicRerollPanel G={G} choice={pc} onPersist={onPersist} />
+          <CinematicRerollPanel key={`${c.round}:${pc.theater}:${pc.faces.join()}`} G={G} choice={pc} onPersist={onPersist} />
         )}
         {pc?.kind === 'CinematicHeal' && isHumanDecision && (
-          <CinematicHealPanel G={G} choice={pc} onPersist={onPersist} />
+          <CinematicHealPanel key={`${c.round}:${pc.theater}`} G={G} choice={pc} onPersist={onPersist} />
         )}
         {pc?.kind === 'CinematicDeferredHeal' && isHumanDecision && (
-          <CinematicDeferredHealPanel G={G} choice={pc} onPersist={onPersist} />
+          <CinematicDeferredHealPanel key={`${c.round}:${pc.theater}`} G={G} choice={pc} onPersist={onPersist} />
         )}
         {pc?.kind === 'RetreatDecision' && isHumanDecision && (
           <RetreatPanel G={G} choice={pc} onPersist={onPersist} />
@@ -827,6 +812,51 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
         </div>
       </div>
     </div>
+  );
+}
+
+/** Tactic cards played in this battle: this round's written out in full, one
+ *  line each (#944), earlier rounds' as small tags. */
+function PlayedTactics({ G, lines, round }: { G: GameState; lines: TacticLine[]; round: number }) {
+  const now = lines.filter((l) => l.round === round);
+  const earlier = lines.filter((l) => l.round !== round);
+  const cardName = (l: TacticLine) => (
+    <CardHover G={G} cardId={l.card}>{G.catalog.tactics[l.card]?.name ?? l.card}</CardHover>
+  );
+  return (
+    <>
+      {now.length > 0 && (
+        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ fontSize: 12, color: '#888' }}>Tactic cards this round</div>
+          {now.map((l, i) => (
+            <div key={i} style={{
+              background: '#0c0d10', borderLeft: `4px solid ${SIDE_COLOR[l.side]}`,
+              borderRadius: 3, padding: '6px 10px', fontSize: 14, lineHeight: 1.35,
+            }}>
+              <span style={{ color: SIDE_COLOR[l.side], fontWeight: 700 }}>{l.side}</span> played{' '}
+              <b>{cardName(l)}</b>
+              {l.theater && <span style={{ color: '#9a9a9e', fontSize: 12 }}> ({l.theater})</span>}:{' '}
+              <span style={{ color: l.fizzled ? '#e0a08a' : '#e8e8ea' }}>{l.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {earlier.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6, fontSize: 12 }}>
+          <span style={{ color: '#888' }}>Tactics played earlier:</span>
+          {earlier.map((l, i) => (
+            <span key={i} style={{
+              background: '#0c0d10', border: `1px solid ${SIDE_COLOR[l.side]}88`,
+              borderRadius: 3, padding: '2px 6px',
+            }}>
+              <span style={{ color: SIDE_COLOR[l.side], fontWeight: 700, marginRight: 4 }}>{l.side}</span>
+              {cardName(l)}
+              <span style={{ color: '#9a9a9e', fontSize: 11, marginLeft: 5 }}>({l.text})</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -1009,6 +1039,8 @@ function TheaterPanel({ G, c, theater, attacker, defender, dice, prevented, roll
   // attacker's ran off the LEFT edge, where nothing can scroll to them: its
   // undamaged units simply weren't there (#930). Stack them instead.
   const narrow = useNarrow();
+  const first = firstToAttack(c, theater);
+  const youAttack = attUnits.length > 0 && defUnits.length > 0 ? (first.side === humanSide ? 'first' : 'second') : null;
 
   return (
     <div style={{
@@ -1017,6 +1049,17 @@ function TheaterPanel({ G, c, theater, attacker, defender, dice, prevented, roll
     }}>
       <div style={{ fontSize: 11, color: '#888', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>
         {theater} theater{empty ? ' — (no units)' : ''}
+        {youAttack && (
+          <span
+            title={`The ${first.side} side attacks first here${first.changedByCard ? ', because of a tactic card played this round' : ''}. Damage counts at the end of the step, so units hit by the first attack still get to shoot.`}
+            style={{
+              marginLeft: 10, padding: '2px 8px', borderRadius: 3, textTransform: 'none', letterSpacing: 0,
+              fontSize: 12, fontWeight: 700, color: '#000', background: SIDE_COLOR[first.side],
+            }}
+          >
+            You attack {youAttack}{first.changedByCard ? ' (changed by a card)' : ''}
+          </span>
+        )}
       </div>
       {/* A big fleet's damage lanes are taller than a share of the screen. The
           panel grows to fit them, so they can't spill over the theater below
@@ -1433,15 +1476,19 @@ function AttackerTacticsPanel({ G, choice, onPersist }: {
   const [useCF, setUseCF] = useState(false);
   // Concentrate Fire: "Reroll up to 2 of your dice" — the player picks which
   // (#877), by position in choice.dice. Special results aren't offered: one may
-  // already have been spent to draw a card. Ticking the card pre-picks the
-  // first two blanks, which is what the card did before the dice were pickable.
+  // already have been spent to draw a card. Ticking the card pre-picks up
+  // to two that can't do anything: blanks, then hits with no unit to land on (#944).
   const rerollable = (i: number) => choice.dice[i]?.face !== 'special';
   const anyRerollable = choice.dice.some((_, i) => rerollable(i));
   const [cfDice, setCfDice] = useState<number[]>([]);
   const toggleCF = (on: boolean) => {
     setUseCF(on);
     setCfDice(on
-      ? choice.dice.map((d, i) => (d.face === 'blank' ? i : -1)).filter((i) => i >= 0).slice(0, 2)
+      ? (G.pendingCombat?.pendingAttack
+        ? rerollSuggestion(G, G.pendingCombat, choice.side, G.pendingCombat.pendingAttack.theater,
+          // A special isn't offered here, so never let one take a slot.
+          choice.dice.map((d, i) => ({ color: d.color, face: rerollable(i) ? d.face : 'direct-hit' })), 2)
+        : choice.dice.map((d, i) => (d.face === 'blank' ? i : -1)).filter((i) => i >= 0).slice(0, 2))
       : []);
   };
   const toggleCfDie = (i: number) => {
@@ -1918,6 +1965,20 @@ function AssignDamagePanel({ G, choice, c, assignments, selectedHitIdx, setSelec
           );
         })}
       </div>
+      {(() => {
+        const after = assignmentOutcomes(G, choice.systemId, assignments);
+        if (after.length === 0) return null;
+        return (
+          <div style={{ fontSize: 13, margin: '0 0 10px', padding: '6px 10px', background: '#0c0d10', borderRadius: 4 }}>
+            <div style={{ fontSize: 11, color: '#888', marginBottom: 2 }}>
+              If you apply this{G.pendingCombat?.cinematic ? ' (before any damage is removed)' : ' (before any blocks)'}:
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 18px' }}>
+              {after.map((o, i) => <OutcomeText key={i} o={o} />)}
+            </div>
+          </div>
+        );
+      })()}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <button onClick={onSubmit} style={btn(SIDE_COLOR[choice.side])}>
           {open === 0 ? 'Apply damage' : `Apply (place the other ${open} for me)`}
@@ -1930,6 +1991,46 @@ function AssignDamagePanel({ G, choice, c, assignments, selectedHitIdx, setSelec
         <span style={{ fontSize: 11, color: '#888' }}>
           {assignments.filter((a) => a !== null).length} / {assignments.length} assigned
         </span>
+      </div>
+    </div>
+  );
+}
+
+/** "Mon Calamari Cruiser: 4 → 3 health" */
+function OutcomeText({ o }: { o: UnitOutcome }) {
+  return (
+    <span>
+      <b>{o.units > 1 ? `${o.units}× ` : ''}{o.name}</b>: {o.before} → {o.after} health
+      {o.destroyed && <span style={{ color: '#ff8a80', fontWeight: 700 }}> · destroyed</span>}
+      {o.extra > 0 && <span style={{ color: '#ffd54a' }}> (+{o.extra} extra)</span>}
+    </span>
+  );
+}
+
+/** For throwing something away: small and grey, and it asks before it acts, so
+ *  a stray tap on a phone can't do it (#943). */
+function DiscardButton({ label, question, confirmLabel, onConfirm }: {
+  label: string; question: React.ReactNode; confirmLabel: string; onConfirm: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <div style={{ marginTop: 18, textAlign: 'right' }}>
+        <button onClick={() => setAsking(true)} style={{
+          padding: '5px 10px', background: 'transparent', color: '#a9adb6', fontSize: 11,
+          border: '1px solid #4a4d55', borderRadius: 3, cursor: 'pointer',
+        }}>
+          {label}
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div style={{ marginTop: 18, padding: 10, border: '1px solid #c4423a', borderRadius: 4, background: '#241414' }}>
+      <div style={{ fontSize: 13, marginBottom: 8 }}>{question}</div>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+        <button onClick={() => setAsking(false)} style={btn('#80dc78')}>No, go back</button>
+        <button onClick={() => { setAsking(false); onConfirm(); }} style={btn('#ff8866')}>{confirmLabel}</button>
       </div>
     </div>
   );
@@ -2499,27 +2600,72 @@ function CinematicDestroyPickPanel({ G, choice, onPersist }: {
   choice: Extract<NonNullable<GameState['pendingChoice']>, { kind: 'CinematicDestroyPick' }>;
   onPersist: () => void;
 }) {
-  const ss = G.map.systems[choice.systemId];
   const submit = (instanceId: string) => {
     const r = combat.resolveCinematicDestroyPick(G, instanceId);
     if (!r.ok) alert(`Cannot resolve: ${r.reason}`);
     onPersist();
   };
   return (
+    <TargetPicker
+      G={G} systemId={choice.systemId} candidates={choice.candidates}
+      intro={<><b>{choice.side} — choose a target:</b> destroy 1 enemy unit (no dice rolled).</>}
+      result={() => <b style={{ color: '#ff8a80' }}>destroyed</b>}
+      confirmLabel={(name) => `Destroy ${name}`}
+      onConfirm={submit}
+    />
+  );
+}
+
+/** Pick an enemy unit, see what will happen to it, then confirm (#943: a tap on
+ *  the wrong one of two AT-STs used to settle it on the spot). */
+function TargetPicker({ G, systemId, candidates, intro, result, confirmLabel, onConfirm }: {
+  G: GameState; systemId: string; candidates: string[]; intro: React.ReactNode;
+  result: (u: UnitInstance) => React.ReactNode;
+  confirmLabel: (name: string) => string;
+  onConfirm: (instanceId: string) => void;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const units = combatUnits(G, systemId);
+  const find = (iid: string) => units.find((x) => x.instanceId === iid);
+  const nameOf = (iid: string) => {
+    const u = find(iid);
+    return u ? G.catalog.unitTypes[u.typeId]?.name ?? u.typeId : iid;
+  };
+  // The panel can stay up for the next point of the same card.
+  const chosen = picked && candidates.includes(picked) ? find(picked) : undefined;
+  return (
     <div>
-      <div style={{ fontSize: 13, marginBottom: 6 }}>
-        <b>{choice.side} — choose a target:</b> destroy 1 enemy unit (no dice rolled).
-      </div>
+      <div style={{ fontSize: 13, marginBottom: 8 }}>{intro}</div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {choice.candidates.map((iid) => {
-          const u = ss?.units.find((x) => x.instanceId === iid);
-          const t = u ? G.catalog.unitTypes[u.typeId] : null;
+        {candidates.map((iid) => {
+          const u = find(iid);
+          const o = u ? unitOutcome(G, u, 0) : null;
+          const on = picked === iid;
           return (
-            <button key={iid} onClick={() => submit(iid)} style={btn('#ff8866')}>
-              {t?.name ?? u?.typeId ?? iid}
+            <button key={iid} onClick={() => setPicked(on ? null : iid)} aria-pressed={on} style={{
+              padding: '8px 12px', textAlign: 'left', cursor: 'pointer', fontSize: 13, color: '#e8e8ea',
+              background: on ? '#2a2614' : '#0c0d10', borderRadius: 4,
+              border: `2px solid ${on ? '#ffd54a' : '#4a4d55'}`,
+            }}>
+              <b>{nameOf(iid)}</b>
+              {o && (
+                <span style={{ display: 'block', fontSize: 12, color: o.before < o.health ? '#ff8a80' : '#9a9a9e' }}>
+                  {o.before} of {o.health} health left
+                </span>
+              )}
             </button>
           );
         })}
+      </div>
+      <div style={{ marginTop: 12, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', minHeight: 32 }}>
+        {chosen ? (
+          <>
+            <button onClick={() => { const id = chosen.instanceId; setPicked(null); onConfirm(id); }} style={btn('#ffd54a')}>
+              {confirmLabel(nameOf(chosen.instanceId))}
+            </button>
+            <span style={{ fontSize: 13 }}>{result(chosen)}</span>
+          </>
+        ) : <span style={{ fontSize: 12, color: '#888' }}>Pick a unit, then confirm.</span>}
       </div>
     </div>
   );
@@ -2530,34 +2676,30 @@ function CinematicTargetPickPanel({ G, choice, onPersist }: {
   choice: Extract<NonNullable<GameState['pendingChoice']>, { kind: 'CinematicTargetPick' }>;
   onPersist: () => void;
 }) {
-  const ss = G.map.systems[choice.systemId];
   const submit = (instanceId: string) => {
     const r = combat.resolveCinematicTargetPick(G, instanceId);
     if (!r.ok) alert(`Cannot resolve: ${r.reason}`);
     onPersist();
   };
+  // "Deal 4 to 1 AT-AT" lands on one unit; a plain "deal 2 damage" is placed one
+  // point at a time and may be split.
+  const card = G.pendingCombat?.flags?.cinematicTargetPick;
+  const whole = !!card && !!targetDealAbilityFor(card.cardId, card.useTop);
+  const each = whole ? choice.amount : 1;
+  const cardName = card ? G.catalog.tactics[card.cardId]?.name : undefined;
   return (
-    <div>
-      <div style={{ fontSize: 13, marginBottom: 6 }}>
-        <b>{choice.side} — choose a target:</b> deal {choice.amount} damage to 1 enemy unit.
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        {choice.candidates.map((iid) => {
-          const u = ss?.units.find((x) => x.instanceId === iid);
-          const t = u ? G.catalog.unitTypes[u.typeId] : null;
-          const hp = t?.health.value ?? 0;
-          const remaining = hp - (u?.damage ?? 0);
-          return (
-            <button key={iid} onClick={() => submit(iid)} style={btn('#ffcc55')}>
-              {t?.name ?? u?.typeId ?? iid}
-              {hp > 0 && (
-                <span style={{ fontSize: 10, opacity: 0.75 }}> ({remaining}/{hp} hp)</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <TargetPicker
+      G={G} systemId={choice.systemId} candidates={choice.candidates}
+      intro={<>
+        <b>{cardName ?? choice.side} — choose a target:</b>{' '}
+        {whole || choice.amount === 1
+          ? <>deal {choice.amount} damage to 1 enemy unit.</>
+          : <>{choice.amount} damage to place, one at a time. You can split it between units.</>}
+      </>}
+      result={(u) => <OutcomeText o={unitOutcome(G, u, each)} />}
+      confirmLabel={(name) => `Deal ${each} damage to ${name}`}
+      onConfirm={submit}
+    />
   );
 }
 
@@ -2700,9 +2842,21 @@ function CinematicTacticSelectPanel({ G, choice, onPersist }: {
           );
         })}
       </div>
-      <button onClick={() => submit(null, false)} style={btn('#ffd54a')}>
-        Resolve no ability (discard a card)
-      </button>
+      {choice.extra ? (
+        <DiscardButton
+          label="Don't play an extra card"
+          question={<>Skip your extra card? You keep the card, but this chance to play it is gone.</>}
+          confirmLabel="Yes, skip it"
+          onConfirm={() => submit(null, false)}
+        />
+      ) : (
+        <DiscardButton
+          label="Use neither ability (discard a card)"
+          question={<>Discard <b>{choice.options[0]?.name ?? 'a card'}</b> with no effect? Neither of its abilities will happen this round.</>}
+          confirmLabel="Yes, discard it"
+          onConfirm={() => submit(null, false)}
+        />
+      )}
     </div>
   );
 }
@@ -2804,7 +2958,11 @@ function CinematicRerollPanel({ G, choice, onPersist }: {
   choice: Extract<NonNullable<GameState['pendingChoice']>, { kind: 'CinematicReroll' }>;
   onPersist: () => void;
 }) {
-  const [sel, setSel] = useState<number[]>([...choice.suggested]);
+  const c = G.pendingCombat;
+  const dice = choice.faces.map((face, i) => ({ face, color: choice.colors[i] as string }));
+  const why: (IdleReason | null)[] = c ? idleDice(G, c, choice.side, choice.theater, dice) : dice.map(() => null);
+  const [sel, setSel] = useState<number[]>(() => c
+    ? rerollSuggestion(G, c, choice.side, choice.theater, dice, choice.allowance) : [...choice.suggested]);
   const toggle = (i: number) =>
     setSel((s) => s.includes(i) ? s.filter((x) => x !== i) : (s.length < choice.allowance ? [...s, i] : s));
   const submit = (indices: number[]) => {
@@ -2816,8 +2974,9 @@ function CinematicRerollPanel({ G, choice, onPersist }: {
     <div>
       <div style={{ fontSize: 13, marginBottom: 6 }}>
         <b>Cinematic reroll</b> — you may reroll up to <b>{choice.allowance}</b>{' '}
-        of your dice (your leader's tactic value). Click dice to toggle; the
-        blanks are pre-selected. <span style={{ opacity: 0.7 }}>Selected {sel.length}/{choice.allowance}.</span>
+        of your dice (your leader's tactic value). Click dice to toggle. Dice that
+        can't do anything here are picked for you: blanks, hits with no unit they can land on, and specials
+        with no damage to remove. <span style={{ opacity: 0.7 }}>Selected {sel.length}/{choice.allowance}.</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
         {choice.faces.map((f, i) => {
@@ -2829,6 +2988,11 @@ function CinematicRerollPanel({ G, choice, onPersist }: {
               style={{ ...btn(on ? '#ffd54a' : '#777'), padding: 4,
                 outline: on ? '2px solid #ffd54a' : 'none' }}>
               <LabelledDie d={{ color: choice.colors[i], face: f as DieFace }} />
+              {why[i] && why[i] !== 'blank' && (
+                <span style={{ display: 'block', fontSize: 10, color: '#000', marginTop: 2 }}>
+                  {why[i] === 'no-target' ? 'no target' : 'nothing to heal'}
+                </span>
+              )}
             </button>
           );
         })}
@@ -2840,6 +3004,22 @@ function CinematicRerollPanel({ G, choice, onPersist }: {
         <button onClick={() => submit([])} style={btn('#ffd54a')}>Keep roll</button>
       </div>
     </div>
+  );
+}
+
+/** "0 → 1 of 2 health · saved" beside a unit in the healing panels. */
+function HealResult({ G, systemId, instanceId, healed }: { G: GameState; systemId: string; instanceId: string; healed: number }) {
+  const u = combatUnits(G, systemId).find((x) => x.instanceId === instanceId);
+  if (!u) return null;
+  const now = unitOutcome(G, u, 0);
+  const then = unitOutcome(G, u, -healed);
+  return (
+    <span style={{ fontSize: 12, minWidth: 190 }}>
+      {healed > 0 ? `${now.before} → ${then.after}` : now.before} of {now.health} health
+      {now.destroyed && (then.destroyed
+        ? <span style={{ color: '#ff8a80' }}> · {healed > 0 ? 'still ' : ''}destroyed{then.extra > 0 ? ` (+${then.extra} extra)` : ''}</span>
+        : <span style={{ color: '#80dc78', fontWeight: 700 }}> · saved</span>)}
+    </span>
   );
 }
 
@@ -2891,7 +3071,7 @@ function CinematicHealPanel({ G, choice, onPersist }: {
             <div key={cand.instanceId} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ width: 8, height: 8, borderRadius: 4, background: col, display: 'inline-block' }} />
               <span style={{ minWidth: 150 }}>{G.catalog.unitTypes[cand.typeId]?.name ?? cand.typeId}</span>
-              <span style={{ fontSize: 11, opacity: 0.7, minWidth: 70 }}>dmg {cand.damage}</span>
+              <HealResult G={G} systemId={choice.systemId} instanceId={cand.instanceId} healed={cur} />
               <button onClick={() => dec(cand)} style={btn('#777')}>−</button>
               <span style={{ minWidth: 20, textAlign: 'center' }}>{cur}</span>
               <button onClick={() => inc(cand)} style={btn('#80dc78')}>+</button>
@@ -2945,9 +3125,7 @@ function CinematicDeferredHealPanel({ G, choice, onPersist }: {
           return (
             <div key={cand.instanceId} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ minWidth: 150 }}>{G.catalog.unitTypes[cand.typeId]?.name ?? cand.typeId}</span>
-              <span style={{ fontSize: 11, opacity: 0.7, minWidth: 90 }}>
-                dmg {cand.damage}{cand.staged ? ' ⚠ dying' : ''}
-              </span>
+              <HealResult G={G} systemId={choice.systemId} instanceId={cand.instanceId} healed={cur} />
               <button onClick={() => dec(cand)} style={btn('#777')}>−</button>
               <span style={{ minWidth: 20, textAlign: 'center' }}>{cur}</span>
               <button onClick={() => inc(cand)} style={btn('#80dc78')}>+</button>

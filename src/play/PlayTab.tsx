@@ -97,6 +97,7 @@ import { PROJECT_ONLY_UNIT_IDS } from '../engine/units';
 import * as _combat from '../engine/combat';
 import { unitsAvailableInSupply } from '../engine/mechanics';
 import { ownDeckLists, type OwnDeckLists } from '../engine/ownDecks';
+import { missionHoverText, missionsPicturing, portraitLine } from './leaderMissions';
 import { CombatBoardLive } from './CombatBoardLive';
 import { encode, encodeForResume, decode, canEncode } from '../engine/codec';
 import type { GameState, Side, LeaderId, ChoiceRequest } from '../engine/types';
@@ -2917,6 +2918,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
             G.catalog.actions[G.pendingChoice.cardId]?.name
               ? ` (${G.catalog.actions[G.pendingChoice.cardId]?.name})` : ''}`}
           candidates={G.pendingChoice.candidates}
+          recruitFor={humanSide}
           onPick={(lid) => {
             const r = phases.resolveRecruitLeaderPick(G, lid);
             if (!r.ok) alert(`Cannot resolve: ${r.reason}`);
@@ -4404,7 +4406,7 @@ function OpposeMissionModal({ G, choice, onResolve }: {
           <CardNameHover
             name={card?.name ?? choice.missionId}
             image={card?.image}
-            rulesText={card?.rulesText}
+            rulesText={missionHoverText(G, choice.missionId)}
           >
             <strong style={{ color: '#fff', borderBottom: '1px dotted #888' }}>
               {card?.name ?? choice.missionId}
@@ -4996,7 +4998,6 @@ function RefreshReportModal({ G, report, humanSide, onDismiss }: {
   const ld = (lid: string) => cat.leaders[lid]?.name ?? lid;
   const sys = (sid: string) => sid === 'rebel-base' ? 'Rebel Base' : (cat.systems[sid]?.name ?? sid);
   const unit = (tid: string) => cat.unitTypes[tid]?.name ?? tid;
-  const mission = (mid: string) => cat.missions[mid]?.name ?? mid;
   const obj = (oid: string) => cat.objectives[oid]?.name ?? oid;
   const probe = (pid: string) => cat.probes[pid]?.systemName ?? pid;
 
@@ -5045,11 +5046,7 @@ function RefreshReportModal({ G, report, humanSide, onDismiss }: {
             : (
               <div>
                 {report.missionsDrawn.count} drawn
-                {isMine && report.missionsDrawn.missionIds.length > 0 && (
-                  <span style={{ color: '#aaa', fontSize: 12 }}>
-                    {' '}— {report.missionsDrawn.missionIds.map(mission).join(', ')}
-                  </span>
-                )}
+                {isMine && <DrawnMissionCards G={G} ids={report.missionsDrawn.missionIds} />}
                 {!isMine && (
                   <span style={{ color: '#666', fontSize: 12 }}> (hidden from you)</span>
                 )}
@@ -5065,9 +5062,10 @@ function RefreshReportModal({ G, report, humanSide, onDismiss }: {
                 <div>
                   {report.probesDrawn.count} drawn
                   {isMine && report.probesDrawn.probeIds.length > 0 && (
-                    <span style={{ color: '#aaa', fontSize: 12 }}>
-                      {' '}— ruled out: {report.probesDrawn.probeIds.map(probe).join(', ')}
-                    </span>
+                    <div style={{ marginTop: 4, fontSize: 15 }}>
+                      {G.rebelBaseRevealed ? '' : 'The Rebel base is not at '}
+                      <b style={{ color: '#ffb84d' }}>{report.probesDrawn.probeIds.map(probe).join(G.rebelBaseRevealed ? ', ' : ' or ')}</b>
+                    </div>
                   )}
                   {!isMine && (
                     <span style={{ color: '#666', fontSize: 12 }}> (kept secret by the Empire)</span>
@@ -5158,6 +5156,37 @@ function RefreshReportModal({ G, report, humanSide, onDismiss }: {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The missions you just drew, shown as cards rather than as names in a list, so
+ *  they get the same notice as a new objective (#944). */
+function DrawnMissionCards({ G, ids }: { G: GameState; ids: readonly string[] }) {
+  const skillName = (s?: string) => (s === 'specOps' ? 'spec-ops' : s ?? '');
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 6 }}>
+      {ids.map((id, i) => {
+        const m = G.catalog.missions[id];
+        const art = m?.image ? getCachedArtUrlSync(m.image) : null;
+        const line = portraitLine(G, id);
+        return (
+          <div key={i} style={{
+            flex: '1 1 220px', boxSizing: 'border-box', display: 'flex', gap: 10,
+            background: '#0c0d10', border: '1px solid #4a4d55', borderRadius: 4, padding: 8,
+          }}>
+            {art && <img src={art} alt="" style={{ width: 84, height: 'auto', alignSelf: 'flex-start', borderRadius: 3 }} />}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: '#fff' }}>{m?.name ?? id}</div>
+              {m && m.skillCost > 0 && (
+                <div style={{ fontSize: 12, color: '#9fb3d9' }}>Needs {m.skillCost} {skillName(m.skill)}</div>
+              )}
+              {line && <div style={{ fontSize: 12, color: '#ffd54a' }}>{line}</div>}
+              {m?.rulesText && <div style={{ fontSize: 12, color: '#cbc4b0', marginTop: 3, lineHeight: 1.35 }}>{m.rulesText}</div>}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -6285,6 +6314,23 @@ function TopBottomCardPickModal({ G, cardIds, color, title, blurb, topLabel, bot
  *  Per RAW, if NONE of the drawn cards shows a still-recruitable leader, the
  *  player may keep drawing one card at a time (canDrawMore) until one does, or
  *  forgo recruiting and keep a card just for its action effect. */
+/** While recruiting: your own missions that picture this leader, and where each
+ *  one is (#944). */
+function LeaderMissionsNote({ G, side, leaderId }: { G: GameState; side: Side; leaderId: string }) {
+  const found = missionsPicturing(G, side, leaderId);
+  if (found.length === 0) return null;
+  return (
+    <div style={{ fontSize: 11, lineHeight: 1.35, marginTop: 3 }}>
+      <span style={{ color: '#9aa3ad' }}>+2 successes on:</span>
+      {found.map((m, i) => (
+        <div key={i} style={{ color: m.where === 'in your hand' ? '#ffd54a' : '#9aa3ad' }}>
+          <b>{m.name}</b> ({m.where})
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function RecruitCardPickModal({ G, side, drawnIds, canDrawMore, color, onConfirm, onDrawAnother }: {
   G: GameState;
   side: Side;
@@ -6361,6 +6407,7 @@ function RecruitCardPickModal({ G, side, drawnIds, canDrawMore, color, onConfirm
                     <br />tactic s{ld.tacticValues.space}/g{ld.tacticValues.ground}
                   </div>
                 )}
+                {l.recruitable && <LeaderMissionsNote G={G} side={side} leaderId={l.lid} />}
               </div>
             );
           })}
@@ -6607,8 +6654,10 @@ function PlantFalseLeadModal({ G, cards, onConfirm, title, blurb }: {
 
 /** Generic single-leader-pick modal — used by Capture Rebel Operative,
  *  Carbon Freezing, and Lure Of The Dark Side. */
-function SimpleLeaderPickModal({ G, color, title, candidates, onPick }: {
+function SimpleLeaderPickModal({ G, color, title, candidates, recruitFor, onPick }: {
   G: GameState;
+  /** Set when recruiting: also list this side's missions that picture each leader. */
+  recruitFor?: Side;
   color: string;
   title: string;
   candidates: string[];
@@ -6654,6 +6703,7 @@ function SimpleLeaderPickModal({ G, color, title, candidates, onPick }: {
                       <br />tactic s{l.tacticValues.space}/g{l.tacticValues.ground}
                     </span>
                   )}
+                  {recruitFor && <LeaderMissionsNote G={G} side={recruitFor} leaderId={lid} />}
                 </span>
               </button>
             );
@@ -7692,7 +7742,7 @@ function GenericChoiceModal({ G, choice, onSubmit }: {
   const cardInfo = (id: string): { name: string; image?: string; rulesText?: string } => {
     const c = G.catalog.objectives[id] ?? G.catalog.actions[id]
       ?? G.catalog.missions[id] ?? G.catalog.tactics?.[id];
-    return { name: c?.name ?? id, image: c?.image, rulesText: c?.rulesText };
+    return { name: c?.name ?? id, image: c?.image, rulesText: G.catalog.missions[id] ? missionHoverText(G, id) : c?.rulesText };
   };
   const display = (c: { id: string; label?: string; sublabel?: string }): React.ReactNode => {
     if (choice.domain === 'card') {
@@ -10649,7 +10699,7 @@ function FactionPanel({ G, side, humanSide }: { G: GameState; side: Side; humanS
           side === humanSide
             ? <HandTip count={f.missionHand.length} cards={f.missionHand.map((cid) => {
                 const c = G.catalog.missions[cid];
-                return { name: c?.name ?? cid, image: c?.image, rulesText: c?.rulesText };
+                return { name: c?.name ?? cid, image: c?.image, rulesText: c?.rulesText, hint: portraitLine(G, cid) };
               })} />
             : `${f.missionHand.length} cards`
         } />
@@ -10847,7 +10897,7 @@ function MapPickerOverlay({
                         const c = lookup(g.cat, id);
                         return (
                           <span key={id + i} style={{ fontSize: 11 }}>
-                            <CardArtHover name={c?.name ?? id} image={c?.image} rulesText={c?.rulesText}
+                            <CardArtHover name={c?.name ?? id} image={c?.image} rulesText={g.cat === 'missions' ? missionHoverText(G, id) : c?.rulesText}
                               style={{ color: '#cfe2f5', textDecoration: c?.image || c?.rulesText ? 'underline dotted' : undefined }} />
                           </span>
                         );
@@ -12102,7 +12152,7 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <MissionNameHover name={card.name} image={card.image} />
+                    <MissionNameHover name={card.name} image={card.image} rulesText={missionHoverText(G, mid)} />
                     <span style={{ color: '#888', fontSize: 11 }}>
                       {card.skill} × {card.skillCost}
                     </span>
@@ -12154,7 +12204,7 @@ function AssignmentPanel({ G, side, humanSide, onChange }: { G: GameState; side:
                 const card = G.catalog.missions[a.missionId];
                 return (
                   <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                    <MissionNameHover name={card?.name ?? a.missionId} image={card?.image} rulesText={card?.rulesText} color="#80dc78" />
+                    <MissionNameHover name={card?.name ?? a.missionId} image={card?.image} rulesText={missionHoverText(G, a.missionId)} color="#80dc78" />
                     <span>← {a.leaderIds.map(lid => G.catalog.leaders[lid]?.name ?? lid).join(', ')}</span>
                     <button
                       onClick={() => {
@@ -16075,6 +16125,7 @@ function MissionRecruitLeaderPickModal({
                   Tactics S{t.space} G{t.ground} · {skillStr}
                   {leaderMinorText(G, lid) && <> · {leaderMinorText(G, lid)}</>}
                 </div>
+                <LeaderMissionsNote G={G} side={choice.side} leaderId={lid} />
               </button>
             );
           })}
