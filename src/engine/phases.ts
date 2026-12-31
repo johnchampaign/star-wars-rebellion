@@ -7306,18 +7306,19 @@ export function undoDeployUnit(G: GameState): { ok: boolean; reason?: string } {
 
 /** Switch which queued unit type the deploy picker is offering (player report:
  *  the fixed grouped order forced you to "save" every Stormtrooper before you
- *  could place a Star Destroyer). Moves the first queued entry of `typeId` for
- *  the current side to the front and re-posts the pick for it (which recomputes
+ *  could place a Star Destroyer). Moves every queued entry of `typeId` for the
+ *  current side to the front, so the type stays picked until it runs out (with
+ *  only one moved, a second tap placed some other unit, #946), and re-posts the pick for it (which recomputes
  *  candidates — needed for the RoE Shield Bunker's wider targets). */
 export function switchDeployType(G: GameState, typeId: UnitTypeId): { ok: boolean; reason?: string } {
   const pc = G.pendingChoice;
   if (!pc || pc.kind !== 'DeployUnitPick') return { ok: false, reason: 'no-pending' };
   const r = G.refreshPaused;
   if (!r?.pendingDeployPicks) return { ok: false, reason: 'no-deploy-queue' };
-  const idx = r.pendingDeployPicks.findIndex((e) => e.side === pc.side && e.typeId === typeId);
-  if (idx < 0) return { ok: false, reason: `not-queued:${typeId}` };
-  const [entry] = r.pendingDeployPicks.splice(idx, 1);
-  r.pendingDeployPicks.unshift(entry);
+  const chosen = (e: { side: Side; typeId: UnitTypeId }) => e.side === pc.side && e.typeId === typeId;
+  const first = r.pendingDeployPicks.filter(chosen);
+  if (first.length === 0) return { ok: false, reason: `not-queued:${typeId}` };
+  r.pendingDeployPicks = [...first, ...r.pendingDeployPicks.filter((e) => !chosen(e))];
   G.pendingChoice = undefined;
   promoteNextDeployPick(G); // re-posts a DeployUnitPick for typeId with fresh candidates
   return { ok: true };

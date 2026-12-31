@@ -52,6 +52,26 @@ console.log('\n[ deploy: choose which queued type to place next ]');
   check('next pick is back to the stormtroopers', pc3?.kind === 'DeployUnitPick' && pc3?.typeId === 'stormtrooper', pc3?.typeId);
 }
 
+console.log('\n[ the picked type stays picked until it runs out (#946) ]');
+{
+  const G = createGame(data, { seed: 5, autoSetupUnits: true });
+  G.refreshPaused = { logStart: G.turnLog.length, pendingBuildPicks: [],
+    pendingDeployPicks: ['stormtrooper', 'tie-fighter', 'stormtrooper', 'tie-fighter', 'at-at']
+      .map((typeId) => ({ side: 'Empire', typeId })), deployedThisPhase: {} };
+  phases.promoteNextDeployPick(G);
+  phases.switchDeployType(G, 'tie-fighter');
+  const place = () => phases.resolveDeployUnitPick(G, G.pendingChoice.candidates[0]);
+  place();
+  check('one TIE placed, the other is offered next', G.pendingChoice?.typeId === 'tie-fighter', G.pendingChoice?.typeId);
+  phases.undoDeployUnit(G);
+  check('undo offers a TIE again, both back in line', G.pendingChoice?.typeId === 'tie-fighter'
+    && G.pendingChoice.remaining.find((e) => e.typeId === 'tie-fighter')?.count === 2);
+  place(); place();
+  check('then the rest, none lost', G.pendingChoice?.typeId === 'stormtrooper'
+    && JSON.stringify(G.pendingChoice.remaining) === JSON.stringify([{ typeId: 'stormtrooper', count: 2 }, { typeId: 'at-at', count: 1 }]),
+    JSON.stringify(G.pendingChoice?.remaining));
+}
+
 console.log('\n[ switching to a non-queued type is rejected ]');
 {
   const G = createGame(data, { seed: 5, autoSetupUnits: true });

@@ -110,7 +110,7 @@ import { reputationGap } from './reputationGap';
 import { lastOpponentCues, type OpponentCue, type OpponentCueRun } from './opponentCues';
 import { CueLabelLayout } from './cueLabelLayout';
 import { waitingFor } from '../adapter/waitingFor';
-import { useNarrow } from './useNarrow';
+import { useNarrow, useMedia, SMALL_QUERY } from './useNarrow';
 
 // Active engine handles. Module-level so PlayTab AND its module-scope
 // sub-components/helpers all call the same `phases.*`/`combat.*`. The PlayTab
@@ -732,6 +732,8 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   const [responseNoticeQueue, setResponseNoticeQueue] = useState<
     { number: number; title: string; htmlUrl: string; response: string }[]
   >([]);
+  /** A phone: the full-screen deployment map gives way to a panel (#946). */
+  const smallScreen = useMedia(SMALL_QUERY);
   const narrow = useNarrow();
   const [unitStyle, setUnitStyleState] = useState<UnitImageStyle>(getUnitStyle());
   const [showUnitKey, setShowUnitKey] = useState<boolean>(false);
@@ -2001,6 +2003,50 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   const setupMapTargets = setupType
     ? new Set(setupTargets(G, setupSide(G), setupType).map((t) => t.id)) : null;
 
+  // The Refresh deploy step, shared by its two screens: the full-screen map on a
+  // computer and DeployPanel under the main map on a phone (#946).
+  const deployPick = G.pendingChoice?.kind === 'DeployUnitPick' && G.pendingChoice.side === humanSide
+    && !G.missionReports?.length && !G.combatReports?.length ? G.pendingChoice : null;
+  // Undo the previous placement in THIS deploy step (#670: it was
+  // one-click-and-done, so a misclick was unrecoverable). Depth is scoped to the
+  // current step, so leftovers from an earlier turn can never light the button
+  // up (#684). Online the server owns the state: a local snapshot restore is
+  // overwritten by the next poll, so the button lit up and did nothing (#896).
+  // There the engine's own undo is sent as a move.
+  const deployUndoDepthNow = !deployPick ? 0
+    : online ? engineDeployUndoDepth(G, deployPick.side) : deployUndoStackRef.current.depth(deployStepKey(G));
+  const onDeployUndo = () => {
+    if (online) {
+      const r = phases.undoDeployUnit(G);
+      if (!r.ok) alert(`Cannot undo: ${r.reason}`);
+      persist(); refresh();
+      return;
+    }
+    const restored = popDeployUndo();
+    if (!restored) return;
+    gameRef.current = restored;
+    persist(); refresh();
+  };
+  const onDeploySwitch = (typeId: string) => {
+    const r = phases.switchDeployType(G, typeId);
+    if (!r.ok) alert(`Cannot switch: ${r.reason}`);
+    persist(); refresh();
+  };
+  /** Place the offered unit, or leave it on the build queue (null). */
+  const deployUnitTo = (sid: string | null) => {
+    if (!online) pushDeployUndo(G);
+    const r = sid === null ? phases.declineDeployUnit(G) : phases.resolveDeployUnitPick(G, sid);
+    if (!r.ok) { popDeployUndo(); alert(`Cannot resolve: ${r.reason}`); }
+    persist(); refresh();
+  };
+  // The last unit ends the step, so ask first (#858). Online too (#896): once the
+  // step ends the server has moved on and nothing can be taken back.
+  const onDeployChoice = (sid: string | null) => {
+    if (endsDeployStep(G, sid)) setFinalDeployConfirm({ systemId: sid });
+    else deployUnitTo(sid);
+  };
+  const phoneDeploy = smallScreen ? deployPick : null;
+
   // Download the game as readable text (#796): same visibility as the on-screen
   // log, plus the chat for online games. Works mid-game and at game end.
   const downloadLog = async () => {
@@ -2119,7 +2165,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
             </span>
           )}
         </span>
-        <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+        <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           <button className="tab-button" onClick={() => setShowUnitKey(true)} title="Show a key of every unit type — picture, name, tier shape and theater">
             unit key
           </button>
@@ -2377,23 +2423,34 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
           onStep={setCueStep}
         />
       )}
-      <Board
-        G={G}
-        systems={systemsRef.current}
-        masks={masksRef.current}
-        humanSide={humanSide}
-        eliminatedSystemIds={
-          probeHover && humanSide === 'Empire'
-            ? empireRuledOutSystems(G)
-            : null
-        }
-        cues={cueShown && cueRun
-          ? (cueStep === null ? cueRun.cues : cueRun.cues.slice(cueStep, cueStep + 1))
-          : null}
-        cueNumberFrom={cueShown && cueRun && cueRun.cues.length > 1 ? (cueStep ?? 0) + 1 : null}
-        highlightSystemIds={setupMapTargets}
-        onSystemClick={setupType ? (sid) => onSetupDeploy(setupSide(G), setupType, sid) : undefined}
-      />
+      {/* On a phone the map pans inside its own frame. Left to stretch the page,
+          panning it dragged every panel off-screen, and pop-ups were centred on
+          the stretched page instead of the screen (#946). */}
+      <div style={smallScreen ? { overflowX: 'auto', maxWidth: '100%' } : undefined}>
+        <Board
+          G={G}
+          systems={systemsRef.current}
+          masks={masksRef.current}
+          humanSide={humanSide}
+          eliminatedSystemIds={
+            probeHover && humanSide === 'Empire'
+              ? empireRuledOutSystems(G)
+              : null
+          }
+          cues={cueShown && cueRun
+            ? (cueStep === null ? cueRun.cues : cueRun.cues.slice(cueStep, cueStep + 1))
+            : null}
+          cueNumberFrom={cueShown && cueRun && cueRun.cues.length > 1 ? (cueStep ?? 0) + 1 : null}
+          highlightSystemIds={phoneDeploy ? new Set(phoneDeploy.candidates) : setupMapTargets}
+          onSystemClick={phoneDeploy ? onDeployChoice
+            : setupType ? (sid) => onSetupDeploy(setupSide(G), setupType, sid) : undefined}
+        />
+      </div>
+
+      {phoneDeploy && (
+        <DeployPanel G={G} choice={phoneDeploy} undoDepth={deployUndoDepthNow}
+          onSwitch={onDeploySwitch} onPick={onDeployChoice} onUndo={onDeployUndo} />
+      )}
 
       {/* Setup panels. Setup is concurrent: each player sets up their OWN side.
           - Hotseat: one human runs both sides, so show whichever side the engine
@@ -3154,44 +3211,19 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
             persist(); refresh();
           }} />
       )}
-      {(!G.missionReports || G.missionReports.length === 0)
-        && (!G.combatReports || G.combatReports.length === 0)
-        && G.pendingChoice?.kind === 'DeployUnitPick'
-        && G.pendingChoice.side === humanSide && (
+      {deployPick && !phoneDeploy && (
         <MapPickerOverlay
           G={G} systems={systemsRef.current} masks={masksRef.current} humanSide={humanSide}
-          color={sideColor(G.pendingChoice.side)}
-          title={`Deploy ${G.catalog.unitTypes[G.pendingChoice.typeId]?.name ?? G.pendingChoice.typeId}`}
+          color={sideColor(deployPick.side)}
+          title={`Deploy ${G.catalog.unitTypes[deployPick.typeId]?.name ?? deployPick.typeId}`}
           instructions={`Pick where this unit deploys — or use "Leave on build queue (slot 1)" below to NOT deploy it and keep it on space 1 of your build queue.`}
           headerExtra={(() => {
-            const pc = G.pendingChoice as { side: Side; typeId: string; remaining?: { typeId: string; count: number }[] };
-            const rem = pc.remaining ?? [];
-            // Undo the previous placement in THIS deploy step (#670: it was
-            // one-click-and-done, so a misclick was unrecoverable). Depth is
-            // scoped to the current step, so leftovers from an earlier turn
-            // can never light this button up (#684).
-            // Online the server owns the state: a local snapshot restore is
-            // overwritten by the next poll, so the button lit up and did
-            // nothing (#896). There the engine's own undo is sent as a move.
-            const deployUndoDepth = online
-              ? engineDeployUndoDepth(G, pc.side)
-              : deployUndoStackRef.current.depth(deployStepKey(G));
+            const rem = deployPick.remaining ?? [];
             const undoBtn = (
               <button className="tab-button"
-                onClick={() => {
-                  if (online) {
-                    const r = phases.undoDeployUnit(G);
-                    if (!r.ok) alert(`Cannot undo: ${r.reason}`);
-                    persist(); refresh();
-                    return;
-                  }
-                  const restored = popDeployUndo();
-                  if (!restored) return;
-                  gameRef.current = restored;
-                  persist(); refresh();
-                }}
-                disabled={deployUndoDepth === 0}
-                title={deployUndoDepth === 0
+                onClick={onDeployUndo}
+                disabled={deployUndoDepthNow === 0}
+                title={deployUndoDepthNow === 0
                   ? 'Nothing to undo yet'
                   : 'Take back your last deployment and place it again'}
                 style={{ padding: '4px 8px', fontSize: 12 }}
@@ -3204,12 +3236,12 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
                 <div style={{ color: '#9a937f', fontSize: 11, marginBottom: 4 }}>Place which unit?</div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                   {rem.map((e) => {
-                    const active = e.typeId === pc.typeId;
+                    const active = e.typeId === deployPick.typeId;
                     return (
                       <button key={e.typeId} className="tab-button"
-                        onClick={() => { if (active) return; const r = phases.switchDeployType(G, e.typeId); if (!r.ok) alert(`Cannot switch: ${r.reason}`); persist(); refresh(); }}
+                        onClick={() => { if (!active) onDeploySwitch(e.typeId); }}
                         style={{ padding: '4px 8px', fontSize: 12, cursor: active ? 'default' : 'pointer',
-                          border: `1px solid ${active ? sideColor(pc.side) : '#3a3d44'}`,
+                          border: `1px solid ${active ? sideColor(deployPick.side) : '#3a3d44'}`,
                           background: active ? 'rgba(255,255,255,0.06)' : 'transparent', fontWeight: active ? 700 : 400 }}>
                         {(G.catalog.unitTypes[e.typeId]?.name ?? e.typeId)}{e.count > 1 ? ` ×${e.count}` : ''}
                       </button>
@@ -3219,35 +3251,19 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
               </div>
             );
           })()}
-          candidates={G.pendingChoice.candidates}
+          candidates={deployPick.candidates}
           unitTokens={(() => {
             // pendingDeployPicks already INCLUDES the unit being placed now as
             // its first entry (it's only shifted off after you deploy it), so
             // map it directly — don't prepend typeId or the count doubles.
-            const side = (G.pendingChoice as { side: Side }).side;
             const q = (G.refreshPaused?.pendingDeployPicks ?? [])
-              .filter((p) => p.side === side).map((p) => p.typeId);
-            return q.length > 0 ? q : [G.pendingChoice.typeId];
+              .filter((p) => p.side === deployPick.side).map((p) => p.typeId);
+            return q.length > 0 ? q : [deployPick.typeId];
           })()}
           handReference={humanSide}
-          onPick={(sid) => {
-            // The last unit ends the step, so ask first (#858). Online too
-            // (#896): once the step ends the server has moved on and nothing
-            // can be taken back.
-            if (endsDeployStep(G, sid)) { setFinalDeployConfirm({ systemId: sid }); return; }
-            if (!online) pushDeployUndo(G);
-            const r = phases.resolveDeployUnitPick(G, sid);
-            if (!r.ok) { popDeployUndo(); alert(`Cannot resolve: ${r.reason}`); }
-            persist(); refresh();
-          }}
+          onPick={onDeployChoice}
           cancelLabel="Leave on build queue (slot 1)"
-          onCancel={() => {
-            if (endsDeployStep(G, null)) { setFinalDeployConfirm({ systemId: null }); return; }
-            if (!online) pushDeployUndo(G);
-            const r = phases.declineDeployUnit(G);
-            if (!r.ok) { popDeployUndo(); alert(`Cannot resolve: ${r.reason}`); }
-            persist(); refresh();
-          }} />
+          onCancel={() => onDeployChoice(null)} />
       )}
       {finalDeployConfirm
         && G.pendingChoice?.kind === 'DeployUnitPick'
@@ -3257,8 +3273,8 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         const sid = finalDeployConfirm.systemId;
         const where = sid === null
           ? `Leave your ${unitName} on the build queue (space 1)`
-          : `Deploy your ${unitName} to ${G.catalog.systems[sid]?.name ?? sid}`;
-        const canUndo = (online ? engineDeployUndoDepth(G, pc.side) : deployUndoStackRef.current.depth(deployStepKey(G))) > 0;
+          : `Deploy your ${unitName} to ${sid === 'rebel-base-space' ? 'the Rebel Base space' : G.catalog.systems[sid]?.name ?? sid}`;
+        const canUndo = deployUndoDepthNow > 0;
         return (
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex',
             alignItems: 'center', justifyContent: 'center', zIndex: 6000, padding: 12 }}>
@@ -3277,10 +3293,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
                 <button className="tab-button" style={{ fontWeight: 700 }}
                   onClick={() => {
                     setFinalDeployConfirm(null);
-                    if (!online) pushDeployUndo(G);
-                    const r = sid === null ? phases.declineDeployUnit(G) : phases.resolveDeployUnitPick(G, sid);
-                    if (!r.ok) { popDeployUndo(); alert(`Cannot resolve: ${r.reason}`); }
-                    persist(); refresh();
+                    deployUnitTo(sid);
                   }}>Confirm — end deployment</button>
                 <button className="tab-button" onClick={() => setFinalDeployConfirm(null)}>↶ Go back</button>
               </div>
@@ -4340,8 +4353,9 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
           behind: a report, an active combat, or a pendingChoice THEY own. A
           choice owned by the opponent/AI renders no modal for this player, so
           the button would otherwise float alone in the corner with nothing to
-          reveal — which is what bobbi saw while soft-locked (#473). */}
-      {((!!G.pendingChoice && !aiOwesChoice(G, aiSide))
+          reveal — which is what bobbi saw while soft-locked (#473). Deploying
+          on a phone covers nothing either, until the last-unit question. */}
+      {((!!G.pendingChoice && !aiOwesChoice(G, aiSide) && !(phoneDeploy && !finalDeployConfirm))
         || !!G.pendingCombat
         || !!(G.missionReports?.length) || !!(G.combatReports?.length)
         || !!(G.refreshReports?.length) || objectiveReportsFor(G.objectiveReports, humanSide).length > 0) && (
@@ -10803,6 +10817,43 @@ function FactionPanel({ G, side, humanSide }: { G: GameState; side: Side; humanS
 // Replaces the old board-covering target modals (reporter MightyFaben).
 // ============================================================================
 
+/** Your own hand, for planning while you deploy. */
+function HandReference({ G, side, tap }: { G: GameState; side: Side; tap?: boolean }) {
+  // Your cards, for planning while you deploy. Names are hoverable
+  // (CardArtHover shows the full card).
+  const f = side === 'Rebel' ? G.rebel : G.empire;
+  const groups: { label: string; ids: string[]; cat: 'missions' | 'actions' | 'objectives' }[] = [
+    { label: 'Missions', ids: f.missionHand ?? [], cat: 'missions' },
+    { label: 'Action cards', ids: f.actionHand ?? [], cat: 'actions' },
+    ...(side === 'Rebel' ? [{ label: 'Objectives', ids: f.objectiveHand ?? [], cat: 'objectives' as const }] : []),
+  ];
+  const lookup = (cat: string, id: string) =>
+    cat === 'missions' ? G.catalog.missions[id]
+    : cat === 'actions' ? G.catalog.actions[id]
+    : G.catalog.objectives[id];
+  return (
+    <div style={{ marginTop: 14, borderTop: '1px solid #2a2d34', paddingTop: 10 }}>
+      <div style={{ fontSize: 11, color: '#9bb8d6', marginBottom: 4 }}>Your cards ({tap ? 'tap' : 'hover'} to read):</div>
+      {groups.map((g) => g.ids.length > 0 && (
+        <div key={g.label} style={{ marginBottom: 6 }}>
+          <div style={{ fontSize: 10, color: '#888' }}>{g.label} ({g.ids.length}):</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>
+            {g.ids.map((id, i) => {
+              const c = lookup(g.cat, id);
+              return (
+                <span key={id + i} style={{ fontSize: 11 }}>
+                  <CardArtHover name={c?.name ?? id} image={c?.image} rulesText={g.cat === 'missions' ? missionHoverText(G, id) : c?.rulesText}
+                    style={{ color: '#cfe2f5', textDecoration: c?.image || c?.rulesText ? 'underline dotted' : undefined }} />
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function MapPickerOverlay({
   G, systems, masks, humanSide, title, instructions, color, candidates, onPick, onCancel, cancelLabel, unitTokens, multi, headerExtra, handReference,
 }: {
@@ -10867,8 +10918,8 @@ function MapPickerOverlay({
               return (
                 <button key={sid} className="tab-button" onClick={() => handleClick(sid)}
                   style={{ textAlign: 'left', border: multi && sel ? '1px solid #80dc78' : undefined }}>
-                  <div style={{ fontWeight: 700 }}>{multi && sel ? '✓ ' : ''}{sys?.name ?? sid}</div>
-                  <div style={{ fontSize: 11, color: '#888' }}>region {sys?.region}</div>
+                  <div style={{ fontWeight: 700 }}>{multi && sel ? '✓ ' : ''}{sid === 'rebel-base-space' ? 'Rebel Base space' : sys?.name ?? sid}</div>
+                  {sys && <div style={{ fontSize: 11, color: '#888' }}>region {sys.region}</div>}
                 </button>
               );
             })}
@@ -10885,41 +10936,7 @@ function MapPickerOverlay({
               Confirm {selected.length}/{multi.count}
             </button>
           )}
-          {handReference && (() => {
-            // Your cards, for planning while you deploy. Names are hoverable
-            // (CardArtHover shows the full card).
-            const f = handReference === 'Rebel' ? G.rebel : G.empire;
-            const groups: { label: string; ids: string[]; cat: 'missions' | 'actions' | 'objectives' }[] = [
-              { label: 'Missions', ids: f.missionHand ?? [], cat: 'missions' },
-              { label: 'Action cards', ids: f.actionHand ?? [], cat: 'actions' },
-              ...(handReference === 'Rebel' ? [{ label: 'Objectives', ids: f.objectiveHand ?? [], cat: 'objectives' as const }] : []),
-            ];
-            const lookup = (cat: string, id: string) =>
-              cat === 'missions' ? G.catalog.missions[id]
-              : cat === 'actions' ? G.catalog.actions[id]
-              : G.catalog.objectives[id];
-            return (
-              <div style={{ marginTop: 14, borderTop: '1px solid #2a2d34', paddingTop: 10 }}>
-                <div style={{ fontSize: 11, color: '#9bb8d6', marginBottom: 4 }}>Your cards (hover to read):</div>
-                {groups.map((g) => g.ids.length > 0 && (
-                  <div key={g.label} style={{ marginBottom: 6 }}>
-                    <div style={{ fontSize: 10, color: '#888' }}>{g.label} ({g.ids.length}):</div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>
-                      {g.ids.map((id, i) => {
-                        const c = lookup(g.cat, id);
-                        return (
-                          <span key={id + i} style={{ fontSize: 11 }}>
-                            <CardArtHover name={c?.name ?? id} image={c?.image} rulesText={g.cat === 'missions' ? missionHoverText(G, id) : c?.rulesText}
-                              style={{ color: '#cfe2f5', textDecoration: c?.image || c?.rulesText ? 'underline dotted' : undefined }} />
-                          </span>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
+          {handReference && <HandReference G={G} side={handReference} />}
           {tokenGroups.length > 0 && (
             <div style={{ marginTop: 14, borderTop: '1px solid #2a2d34', paddingTop: 10 }}>
               <div style={{ fontSize: 11, color: '#9bb8d6', marginBottom: 6 }}>
@@ -11100,6 +11117,104 @@ function RebelBasePickPanel({ G, onPick }: { G: GameState; onPick: (sysId: strin
 // Setup Panel — choose where to deploy starting units
 // ============================================================================
 
+/** A unit type to pick for placing, with how many are left. The name is always
+ *  written out: strict-image deploys ship transparent placeholders, so the
+ *  picture alone is an empty square. */
+function UnitTile({ G, typeId, count, color, selected, onClick }: {
+  G: GameState; typeId: string; count: number; color: string; selected: boolean; onClick: () => void;
+}) {
+  const unitStyle = useUnitStyle();
+  const unitName = G.catalog.unitTypes[typeId]?.name ?? typeId;
+  return (
+    <button onClick={onClick} title={unitName} aria-pressed={selected} style={{
+      position: 'relative', padding: 4, minWidth: 84, height: 64,
+      background: selected ? color : '#0c0d10',
+      border: '2px solid ' + (selected ? color : '#2a2d34'), borderRadius: 4, cursor: 'pointer',
+      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', gap: 2,
+    }}>
+      {UNIT_IMAGE[typeId] && <img src={unitImageUrl(typeId, UNIT_IMAGE_BASE, unitStyle)!} width={28} height={28} alt={unitName} />}
+      <span style={{ fontSize: 9, color: selected ? '#000' : '#e8e8ea', textAlign: 'center', lineHeight: 1.1, fontWeight: 600 }}>
+        {unitName}
+      </span>
+      <span style={{
+        position: 'absolute', top: 2, right: 2,
+        background: '#000', color: '#fff', borderRadius: '50%',
+        fontSize: 10, fontWeight: 700, width: 16, height: 16,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        border: '1px solid #fff',
+      }}>{count}</span>
+    </button>
+  );
+}
+
+/** Deploying from the build queue on a phone (#946): the setup screen's layout,
+ *  under the main map, in place of the full-screen map with a sidebar. */
+function DeployPanel({ G, choice, undoDepth, onSwitch, onPick, onUndo }: {
+  G: GameState;
+  choice: Extract<NonNullable<GameState['pendingChoice']>, { kind: 'DeployUnitPick' }>;
+  undoDepth: number;
+  onSwitch: (typeId: string) => void;
+  /** null = leave this unit on the build queue. */
+  onPick: (systemId: string | null) => void;
+  onUndo: () => void;
+}) {
+  const { side, typeId, candidates } = choice;
+  const color = sideColor(side);
+  const nameOf = (t: string) => G.catalog.unitTypes[t]?.name ?? t;
+  // In a fixed order: the engine lists the picked type first, which would make
+  // the tiles trade places under the player's finger.
+  const order = Object.keys(G.catalog.unitTypes);
+  const types = [...(choice.remaining?.length ? choice.remaining : [{ typeId, count: 1 }])]
+    .sort((a, b) => order.indexOf(a.typeId) - order.indexOf(b.typeId));
+  const left = types.reduce((n, t) => n + t.count, 0);
+  const placed = G.refreshPaused?.deployedThisPhase?.[side] ?? {};
+  // Nothing covers the screen to announce this step, so bring it into view.
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, []);
+  return (
+    <div ref={ref} style={{
+      marginTop: 12, background: '#15171c', borderRadius: 4, padding: 12, border: `2px solid ${color}`,
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+        <strong style={{ color, fontSize: 15 }}>Deploy your new units</strong>
+        <span style={{ color: '#888', fontSize: 12 }}>{left} left to place, up to 2 per system</span>
+        <button className="tab-button" onClick={onUndo} disabled={undoDepth === 0}
+          title={undoDepth === 0 ? 'Nothing to undo yet' : 'Take back your last deployment and place it again'}
+          style={{ marginLeft: 'auto' }}>
+          ↶ Undo
+        </button>
+      </div>
+      <div style={{ fontSize: 12, color: '#aaa', marginBottom: 4 }}>Step 1: pick a unit type</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+        {types.map((t) => (
+          <UnitTile key={t.typeId} G={G} typeId={t.typeId} count={t.count} color={color}
+            selected={t.typeId === typeId} onClick={() => { if (t.typeId !== typeId) onSwitch(t.typeId); }} />
+        ))}
+      </div>
+      <div style={{ fontSize: 12, color: '#aaa', marginBottom: 4 }}>
+        Step 2: tap where the <b style={{ color: '#fff' }}>{nameOf(typeId)}</b> goes, here or on a highlighted system on the map
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+        {candidates.map((sid) => (
+          <button key={sid} onClick={() => onPick(sid)} style={{
+            textAlign: 'left', padding: '8px 10px', background: '#0c0d10', color: '#e8e8ea',
+            border: '1px solid #2a2d34', borderRadius: 3, cursor: 'pointer', fontSize: 13,
+          }}>
+            <div style={{ fontWeight: 600 }}>
+              {sid === 'rebel-base-space' ? 'Rebel Base space' : G.catalog.systems[sid]?.name ?? sid}
+            </div>
+            {placed[sid] > 0 && <div style={{ fontSize: 11, color: '#ffd54a' }}>{placed[sid]} of 2 placed</div>}
+          </button>
+        ))}
+      </div>
+      <button className="tab-button" onClick={() => onPick(null)} style={{ marginTop: 12, width: '100%', border: '1px solid #4a4d55' }}>
+        Leave the {nameOf(typeId)} on the build queue (space 1)
+      </button>
+      <HandReference G={G} side={side} tap />
+    </div>
+  );
+}
+
 function SetupPanel({ G, side, selectedType, onSelectType, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset, undoCount }: {
   G: GameState;
   side: Side;
@@ -11185,45 +11300,9 @@ function SetupPanel({ G, side, selectedType, onSelectType, onDeploy, onAutoFill,
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
             {grouped.map((g) => {
               const isSelected = selectedType === g.typeId;
-              const file = UNIT_IMAGE[g.typeId];
-              const unitName = G.catalog.unitTypes[g.typeId]?.name ?? g.typeId;
               return (
-                <button
-                  key={g.typeId}
-                  onClick={() => onSelectType(g.typeId)}
-                  style={{
-                    position: 'relative',
-                    padding: 4,
-                    background: isSelected ? color : '#0c0d10',
-                    border: '2px solid ' + (isSelected ? color : '#2a2d34'),
-                    borderRadius: 4,
-                    cursor: 'pointer',
-                    // Wider button to fit the unit name as a visible text
-                    // label — strict-image deploys ship transparent
-                    // placeholders, so the image alone is an empty square
-                    // and the player has no way to tell units apart.
-                    minWidth: 84,
-                    height: 64,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'flex-start',
-                    gap: 2,
-                  }}
-                  title={unitName}
-                >
-                  {file && <img src={unitImageUrl(g.typeId, UNIT_IMAGE_BASE, unitStyle)!} width={28} height={28} alt={unitName} />}
-                  <span style={{ fontSize: 9, color: isSelected ? '#000' : '#e8e8ea', textAlign: 'center', lineHeight: 1.1, fontWeight: 600 }}>
-                    {unitName}
-                  </span>
-                  <span style={{
-                    position: 'absolute', top: 2, right: 2,
-                    background: '#000', color: '#fff', borderRadius: '50%',
-                    fontSize: 10, fontWeight: 700, width: 16, height: 16,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    border: '1px solid #fff',
-                  }}>{g.count}</span>
-                </button>
+                <UnitTile key={g.typeId} G={G} typeId={g.typeId} count={g.count} color={color}
+                  selected={isSelected} onClick={() => onSelectType(g.typeId)} />
               );
             })}
           </div>
