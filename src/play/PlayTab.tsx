@@ -3119,7 +3119,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
           bottomHint="Returned to the bottom of the project deck."
           lookupCard={(cid) => {
             const m = G.catalog.missions[cid];
-            return { name: m?.name ?? cid, image: m?.image };
+            return { name: m?.name ?? cid, image: m?.image, text: m?.rulesText };
           }}
           onConfirm={(topCardId) => {
             const r = phases.resolveResearchAndDevelopmentProjectPick(G, topCardId);
@@ -6172,6 +6172,21 @@ function ResearchAndDevelopmentOptionModal({ G, choice, onPick }: {
   );
 }
 
+/** A card's picture, or nothing when there is no art to show. The live site
+ *  serves a 1x1 see-through picture until the player loads their art, and at a
+ *  fixed width that became a big blank block pushing the card's words out of
+ *  view (#949). */
+function CardPicture({ image, name, style }: { image?: string; name: string; style: React.CSSProperties }) {
+  const src = image ? vmodAssetUrl(image, CARD_IMAGE_BASE) : null;
+  const [blankSrc, setBlankSrc] = useState<string | null>(null);
+  if (!src || blankSrc === src) return null;
+  return (
+    <img src={src} alt={name} draggable={false} style={style}
+      onLoad={(e) => { if (e.currentTarget.naturalWidth <= 1) setBlankSrc(src); }}
+      onError={() => setBlankSrc(src)} />
+  );
+}
+
 /** Shared drag-and-drop "top vs bottom of deck" pick modal. The two
  *  drawn cards start one-per-slot (A on top, B on bottom). The player
  *  drags any card to any slot; the other card auto-snaps to the
@@ -6194,14 +6209,18 @@ function TopBottomCardPickModal({ G, cardIds, color, title, blurb, topLabel, bot
   /** Map a cardId to display fields. Defaults to objective lookup so
    *  existing Infiltration / Covert callers keep working without
    *  passing this prop. Pass a different lookup for project cards. */
-  lookupCard?: (cardId: string) => { name: string; image?: string; reputation?: number; text?: string };
+  lookupCard?: (cardId: string) => { name: string; image?: string; reputation?: number; text?: string; when?: string };
   onConfirm: (topCardId: string, bottomCardId: string) => void;
 }) {
   const defaultLookup = (cardId: string) => {
     const o = G.catalog.objectives[cardId];
-    return { name: o?.name ?? cardId, image: o?.image, reputation: o?.reputation, text: o?.rulesText };
+    return { name: o?.name ?? cardId, image: o?.image, reputation: o?.reputation, text: o?.rulesText,
+      when: o?.timing === 'Combat' ? 'Scored during a combat'
+        : o?.timing === 'Immediate' ? 'Takes effect when drawn'
+        : 'Scored in the Refresh phase' };
   };
   const lookup = lookupCard ?? defaultLookup;
+  const narrow = useNarrow();
   void G; // satisfy unused-locals when lookupCard is provided
   // Slot assignments; both start filled.
   const [topSlot, setTopSlot] = useState<string>(cardIds[0]);
@@ -6250,12 +6269,9 @@ function TopBottomCardPickModal({ G, cardIds, color, title, blurb, topLabel, bot
           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
         }}
       >
-        {info.image && (
-          <img src={vmodAssetUrl(info.image, CARD_IMAGE_BASE)} alt={info.name}
-            draggable={false}
-            style={{ width: 180, height: 'auto', borderRadius: 3,
-              boxShadow: '0 0 12px rgba(0,0,0,0.6)' }} />
-        )}
+        <CardPicture image={info.image} name={info.name}
+          style={{ width: 180, maxWidth: '100%', height: 'auto', borderRadius: 3,
+            boxShadow: '0 0 12px rgba(0,0,0,0.6)' }} />
         <div style={{ fontSize: 12, color: '#fff', fontWeight: 600, textAlign: 'center' }}>
           {info.name}
         </div>
@@ -6264,6 +6280,7 @@ function TopBottomCardPickModal({ G, cardIds, color, title, blurb, topLabel, bot
             +{info.reputation} reputation
           </div>
         )}
+        {info.when && <div style={{ fontSize: 10, color: '#9aa3ad', textAlign: 'center' }}>{info.when}</div>}
         {/* Always show the card's text — in production the card art is
          *  stripped to a placeholder, so the image alone tells the player
          *  nothing about what the card does (player report #105). */}
@@ -6290,11 +6307,10 @@ function TopBottomCardPickModal({ G, cardIds, color, title, blurb, topLabel, bot
           dropOn(slot, otherCard);
         }}
         style={{
-          flex: 1, padding: 10,
+          flex: 1, padding: narrow ? 6 : 10, minWidth: 0,
           background: highlighted ? `${color}22` : '#1a1c22',
           border: `2px ${highlighted ? 'solid' : 'dashed'} ${color}`,
           borderRadius: 6,
-          minHeight: 280,
           display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8,
         }}
       >
@@ -6314,12 +6330,13 @@ function TopBottomCardPickModal({ G, cardIds, color, title, blurb, topLabel, bot
       display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 5000 }}>
       <div style={{
         background: '#15171c', border: `2px solid ${color}`, borderRadius: 6,
-        padding: 20, maxWidth: 640, width: '92%',
+        padding: narrow ? 12 : 20, maxWidth: 640, width: '92%', boxSizing: 'border-box',
+        maxHeight: '92dvh', overflowY: 'auto',
         boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
       }}>
         <div style={{ fontSize: 14, color, fontWeight: 700, marginBottom: 6 }}>{title}</div>
         <div style={{ fontSize: 12, color: '#aaa', marginBottom: 12 }}>{blurb}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: narrow ? 8 : 12 }}>
           {renderSlot('top', topLabel, topHint, topSlot)}
           {renderSlot('bottom', bottomLabel, bottomHint, bottomSlot)}
         </div>
@@ -6399,11 +6416,8 @@ function RecruitCardPickModal({ G, side, drawnIds, canDrawMore, color, onConfirm
           width: 168, boxShadow: isSel ? `0 0 10px ${color}88` : 'none',
         }}
       >
-        {card?.image && (
-          <img src={vmodAssetUrl(card.image, CARD_IMAGE_BASE)} alt={card?.name ?? cid}
-            draggable={false}
-            style={{ width: 150, height: 'auto', borderRadius: 3 }} />
-        )}
+        <CardPicture image={card?.image} name={card?.name ?? cid}
+          style={{ width: 150, height: 'auto', borderRadius: 3 }} />
         <div style={{ fontSize: 12, color: '#fff', fontWeight: 600, textAlign: 'center' }}>
           {card?.name ?? cid}
         </div>
@@ -6440,6 +6454,12 @@ function RecruitCardPickModal({ G, side, drawnIds, canDrawMore, color, onConfirm
         </div>
         {leaders.length > 0 && !anyRecruitable && (
           <div style={{ fontSize: 9, color: '#888', textAlign: 'center' }}>recruits no one</div>
+        )}
+        {/* The effect is half the choice, and without art nothing else shows it (#949). */}
+        {card?.rulesText && (
+          <div style={{ fontSize: 11, color: '#bdb8a8', textAlign: 'center', lineHeight: 1.35 }}>
+            {card.rulesText}
+          </div>
         )}
       </div>
     );
@@ -8173,7 +8193,6 @@ function MissionReportModal({ G, report, onDismiss }: {
 }) {
   const card = G.catalog.missions[report.missionId];
   const sysName = G.catalog.systems[report.targetSystemId]?.name ?? report.targetSystemId;
-  const cardImg = card?.image ? vmodAssetUrl(card.image, CARD_IMAGE_BASE) : null;
   const resultColor =
     report.result === 'auto-success' ? '#80dc78' :
     report.result === 'success'      ? '#80dc78' :
@@ -8303,12 +8322,10 @@ function MissionReportModal({ G, report, onDismiss }: {
             <span style={{ color: sideColor(report.opposerSide) }}>{report.opposerSide}</span>
             {' · '}skill {report.skill}{card && ` × ${card.skillCost}`}
           </div>
-          {cardImg && (
-            <img src={cardImg} alt={card?.name ?? ''} style={{
-              maxWidth: 200, maxHeight: 280, borderRadius: 4,
-              boxShadow: '0 0 16px rgba(0,0,0,0.6)',
-            }} />
-          )}
+          <CardPicture image={card?.image} name={card?.name ?? ''} style={{
+            maxWidth: 200, maxHeight: 280, borderRadius: 4,
+            boxShadow: '0 0 16px rgba(0,0,0,0.6)',
+          }} />
         </div>
 
         {/* Two-side panel */}
