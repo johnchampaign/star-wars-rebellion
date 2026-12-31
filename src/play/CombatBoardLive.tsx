@@ -15,6 +15,7 @@ import type { RebellionAction } from '../adapter/rebellionAction';
 import { stepOnce as aiStepOnce } from './randomAI';
 import { playedTacticsForCombat, playedCombatActionsForCombat, shieldGeneratorDrawForCombat, tacticLines, type TacticLine } from './combatTacticsStrip';
 import { assignmentOutcomes, combatUnits, firstToAttack, idleDice, rerollSuggestion, unitOutcome, type IdleReason, type UnitOutcome } from './combatHints';
+import { planBlocks } from './blockPlan';
 import { vmodAssetUrl, CARD_IMAGE_BASE, UNIT_IMAGE_BASE } from '../data/loadAssets';
 import { unitImageUrl, getUnitStyle } from './unitImages';
 import { cinematicTopConditionNote, targetDealAbilityFor } from '../engine/cinematicTactics';
@@ -1618,47 +1619,22 @@ function DefenderTacticsPanel({ G, choice, onPersist }: {
   choice: Extract<NonNullable<GameState['pendingChoice']>, { kind: 'CombatDefenderTactics' }>;
   onPersist: () => void;
 }) {
-  const free = choice.hand.find((cid) => cid.includes('defensive-formation')) ?? null;
-  const paid = choice.hand.find((cid) =>
-    (choice.theater === 'ground' && cid.includes('dig-in')) ||
-    (choice.theater === 'space' && cid.includes('outmaneuver'))
-  ) ?? null;
-  // The Dig In / Outmaneuver sacrifice may be ANY other tactic card in hand —
-  // including a Defensive Formation you'd otherwise play for the free block
-  // (#122), OR a SECOND COPY of the same card (two Dig In → play one, sacrifice
-  // the other). Remove only ONE copy of the played card (not every same-id copy,
-  // which blocked using a duplicate as the sacrifice, #565).
-  const sacrificeCandidates = (() => {
-    const rest = [...choice.hand];
-    if (paid) { const i = rest.indexOf(paid); if (i >= 0) rest.splice(i, 1); }
-    return rest;
-  })();
   // No Escape (free space tactic): the defender can trap the attacking fleet so
   // it can't retreat this round. Independent of blocks (it prevents no damage).
   const defNoEscape = choice.hand.find((cid) => cid.includes('no-escape')) ?? null;
-  const [useFree, setUseFree] = useState(false);
-  const [usePaid, setUsePaid] = useState(false);
+  // How many Defensive Formations are ticked, and the discard named for each
+  // Dig In / Outmaneuver ticked. Every copy in hand is playable (#945).
+  const [freeWanted, setFreeWanted] = useState(0);
+  const [sacrificesWanted, setSacrificesWanted] = useState<string[]>([]);
   const [useNE, setUseNE] = useState(false);
-  const [sacrifice, setSacrifice] = useState<string | null>(sacrificeCandidates[0] ?? null);
   const label = (cid: string) => G.catalog.tactics[cid]?.name ?? cid;
-
-  const digInSacrifice = (usePaid && paid && sacrifice) ? sacrifice : null;
-  // Spending a Defensive Formation on the Dig In / Outmaneuver discard consumes
-  // only ONE copy — with a second copy in hand the free block is still playable
-  // (#750). Compare by COPY COUNT, not by card id (both copies share an id).
-  const freeCopies = free ? choice.hand.filter((x) => x === free).length : 0;
-  const freeSpentOnSacrifice = !!(free && digInSacrifice === free && freeCopies < 2);
-  const playFree = !!(useFree && free && !freeSpentOnSacrifice);
-  const blocks: string[] = [];
-  const sacs: string[] = [];
-  if (playFree && free) blocks.push(free);
-  if (usePaid && paid && sacrifice) { blocks.push(paid); sacs.push(sacrifice); }
+  const plan = planBlocks(choice.hand, choice.theater, freeWanted, sacrificesWanted);
+  const { freeId: free, paidId: paid, blockCount, blockCardIds: blocks, sacrificeCardIds: sacs } = plan;
 
   // RR p.5 step 4: blocks remove damage ALREADY assigned, and the defender
   // picks which (#864). `removals` is unit → damage to cancel; anything left
   // unplaced is spent by the engine where it saves the most.
   const assigned = choice.assigned ?? [];
-  const blockCount = (playFree ? 1 : 0) + (usePaid && paid && sacrifice ? 2 : 0);
   const [removals, setRemovals] = useState<Record<string, number>>({});
   // Clamp to the blocks currently ticked, in list order, so unticking a card
   // can never leave more cancels placed than blocks played.
@@ -1732,52 +1708,64 @@ function DefenderTacticsPanel({ G, choice, onPersist }: {
         </div>
       )}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        {free && (
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-            <input
-              type="checkbox"
-              checked={playFree}
-              disabled={freeSpentOnSacrifice}
-              onChange={(e) => setUseFree(e.target.checked)}
-            />
-            <CardHover G={G} cardId={free}>{label(free)}</CardHover>{' '}
-            {freeSpentOnSacrifice ? `(discarded for ${paid ? label(paid) : 'block'})` : '(free block 1)'}
-          </label>
-        )}
-        {paid && (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {free && Array.from({ length: plan.freeCopies }, (_, i) => {
+          const spent = i >= plan.freeAvailable;
+          return (
+            <label key={`free${i}`} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
               <input
                 type="checkbox"
-                checked={usePaid}
-                disabled={sacrificeCandidates.length === 0}
-                onChange={(e) => setUsePaid(e.target.checked)}
+                checked={i < plan.freePlayed}
+                disabled={spent}
+                onChange={(e) => setFreeWanted(plan.freePlayed + (e.target.checked ? 1 : -1))}
               />
-              <CardHover G={G} cardId={paid}>{label(paid)}</CardHover> (discard another card → block up to 2)
+              <CardHover G={G} cardId={free}>{label(free)}</CardHover>{' '}
+              {spent ? `(discarded for ${paid ? label(paid) : 'block'})` : '(free block 1)'}
+              {plan.freeCopies > 1 && <span style={{ fontSize: 10, opacity: 0.65 }}>copy {i + 1}</span>}
             </label>
-            {sacrificeCandidates.length === 0 && (
-              // Explain WHY it's greyed out — this card blocks a hit only by
-              // discarding a second card, and there's no other card to spend.
-              // (Issue #51 read as "can't play it" when it was just unusable.)
-              <span style={{ fontSize: 11, color: '#888' }}>
-                — needs another card in hand to discard
-              </span>
-            )}
-            {usePaid && sacrificeCandidates.length > 0 && (
-              <select
-                value={sacrifice ?? ''}
-                onChange={(e) => setSacrifice(e.target.value)}
-                style={{ background: '#0c0d10', color: '#fff', border: '1px solid #555', padding: '2px 4px', fontSize: 11 }}
-              >
-                {/* The <select> value is a card ID, so two copies of the same
-                    card are one indistinguishable option — list it once. */}
-                {[...new Set(sacrificeCandidates)].map((cid) => (
-                  <option key={cid} value={cid}>{label(cid)}</option>
-                ))}
-              </select>
-            )}
-          </span>
-        )}
+          );
+        })}
+        {/* One row per Dig In / Outmaneuver played, plus one for the next copy
+            while there is still a card to discard for it. */}
+        {paid && Array.from({ length: Math.max(1, plan.paid.length + (plan.nextPaidOptions.length > 0 ? 1 : 0)) }, (_, i) => {
+          const played = plan.paid[i];
+          const canPlay = !!played || plan.nextPaidOptions.length > 0;
+          return (
+            <span key={`paid${i}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={!!played}
+                  disabled={!canPlay}
+                  onChange={(e) => setSacrificesWanted(e.target.checked
+                    ? [...sacs, plan.nextPaidOptions[0]]
+                    : sacs.filter((_s, k) => k !== i))}
+                />
+                <CardHover G={G} cardId={paid}>{label(paid)}</CardHover> (discard another card → block up to 2)
+              </label>
+              {!canPlay && (
+                // Explain WHY it's greyed out — this card blocks a hit only by
+                // discarding a second card, and there's no other card to spend.
+                // (Issue #51 read as "can't play it" when it was just unusable.)
+                <span style={{ fontSize: 11, color: '#888' }}>
+                  — needs another card in hand to discard
+                </span>
+              )}
+              {played && (
+                <select
+                  value={played.sacrifice}
+                  onChange={(e) => setSacrificesWanted(sacs.map((x, k) => (k === i ? e.target.value : x)))}
+                  style={{ background: '#0c0d10', color: '#fff', border: '1px solid #555', padding: '2px 4px', fontSize: 11 }}
+                >
+                  {/* The <select> value is a card ID, so two copies of the same
+                      card are one indistinguishable option — listed once. */}
+                  {played.options.map((cid) => (
+                    <option key={cid} value={cid}>{label(cid)}</option>
+                  ))}
+                </select>
+              )}
+            </span>
+          );
+        })}
         {defNoEscape && (
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
             <input type="checkbox" checked={useNE} onChange={(e) => setUseNE(e.target.checked)} />

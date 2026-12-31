@@ -15,6 +15,7 @@ import { stampLogFrom } from '../engine/log';
 import { nextReportKind, objectiveReportsFor } from './reportQueue';
 import { DeployUndoStack, deployStepKey } from './deployUndoStack';
 import { setupPlacedUnits, lastSetupPlacement, setupUndoTarget } from './setupUndo';
+import { setupTargets } from './setupTargets';
 import { endsDeployStep } from './deployFinalCheck';
 import { deployUndoDepth as engineDeployUndoDepth } from '../engine/phases';
 import { PLANNER_ENABLED, HUNT_OCCUPY_ENABLED } from './empirePlanner';
@@ -578,6 +579,7 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   // Player request: Eskil Swahn (BGG) misclicked during Rebel setup with
   // no way to take it back.
   const setupUndoStackRef = useRef<string[]>([]);
+  const [setupUnitType, setSetupUnitType] = useState<string | null>(null);
   // Undo stack for the REFRESH deploy step (units coming off the build queue).
   // Separate from the setup stack and deliberately NOT codec-based: encode()
   // strips pendingChoice / refreshPaused, so a codec snapshot taken mid-
@@ -1992,6 +1994,12 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
   };
   // The side whose setup panel is showing (mirrors the SetupPanel `side` prop).
   const setupSide = (Gc: GameState): Side => (online ? humanSide : Gc.currentPlayer);
+  // The starting unit being placed, dropped once none of that type are left.
+  // Its destinations light up on the main map and can be clicked there (#946).
+  const setupType = G.phase === 'Setup' && !G.isGameOver && setupUnitType
+    && G.pendingDeployment?.[setupSide(G)]?.includes(setupUnitType) ? setupUnitType : null;
+  const setupMapTargets = setupType
+    ? new Set(setupTargets(G, setupSide(G), setupType).map((t) => t.id)) : null;
 
   // Download the game as readable text (#796): same visibility as the on-screen
   // log, plus the chat for online games. Works mid-game and at game end.
@@ -2383,6 +2391,8 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
           ? (cueStep === null ? cueRun.cues : cueRun.cues.slice(cueStep, cueStep + 1))
           : null}
         cueNumberFrom={cueShown && cueRun && cueRun.cues.length > 1 ? (cueStep ?? 0) + 1 : null}
+        highlightSystemIds={setupMapTargets}
+        onSystemClick={setupType ? (sid) => onSetupDeploy(setupSide(G), setupType, sid) : undefined}
       />
 
       {/* Setup panels. Setup is concurrent: each player sets up their OWN side.
@@ -2425,7 +2435,9 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
         && (online ? (G.pendingDeployment[humanSide]?.length ?? 0) > 0 : true) && (
         <SetupPanel
           G={G}
-          side={online ? humanSide : G.currentPlayer}
+          side={setupSide(G)}
+          selectedType={setupType}
+          onSelectType={setSetupUnitType}
           onDeploy={onSetupDeploy}
           onAutoFill={onSetupAutoFill}
           onUndo={onSetupUndo}
@@ -11088,9 +11100,12 @@ function RebelBasePickPanel({ G, onPick }: { G: GameState; onPick: (sysId: strin
 // Setup Panel — choose where to deploy starting units
 // ============================================================================
 
-function SetupPanel({ G, side, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset, undoCount }: {
+function SetupPanel({ G, side, selectedType, onSelectType, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset, undoCount }: {
   G: GameState;
   side: Side;
+  /** Held by the parent: the map above highlights this unit's destinations. */
+  selectedType: string | null;
+  onSelectType: (typeId: string) => void;
   onDeploy: (side: Side, typeId: string, systemId: string) => void;
   onAutoFill: (side: Side) => void;
   onUndo: () => void;
@@ -11100,7 +11115,6 @@ function SetupPanel({ G, side, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset
 }) {
   const pending = G.pendingDeployment?.[side] ?? [];
   const color = sideColor(side);
-  const [selectedType, setSelectedType] = useState<string | null>(null);
   const unitStyle = useUnitStyle();
 
   // Group pending units by type for display. Not memoed: the underlying
@@ -11112,67 +11126,9 @@ function SetupPanel({ G, side, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset
     return [...counts.entries()].map(([typeId, count]) => ({ typeId, count }));
   })();
 
-  // Legal targets
-  const legalTargets: { id: string; name: string; note?: string }[] = [];
   const requiredGroundWorlds = side === 'Empire' && selectedType
     ? _phases.setupRequiredGroundWorlds(G, selectedType) : null;
-  if (side === 'Empire') {
-    // The remote "Death Star site" deploy option is a RoE-only thing: it exists
-    // to hold the Death Star Under Construction. Whenever setup hands out the
-    // BASE starting roster there is no DSUC, so remote systems must NOT be
-    // offered — that's the base-game-setup-units variant (#523) and equally a
-    // game with RoE units switched off (#685). Mirror the engine gate in
-    // setupDeployUnit, which mirrors pickStartingUnits in setup.ts.
-    const roe = !!G.expansion?.enabled
-      && !!G.expansion?.roeUnits && !G.expansion?.baseSetupUnits;
-    const placingDsuc = selectedType === 'death-star-under-construction';
-    // The Death Star Under Construction may only go on the chosen remote system;
-    // all other units go on Imperial-loyalty / subjugated worlds (and may also
-    // reinforce the remote that holds the DSUC — RoE rules p.8).
-    if (!placingDsuc) {
-      for (const [sysId, ss] of Object.entries(G.map.systems)) {
-        if (ss.loyalty === 'imperial' || ss.subjugated) {
-          const sysDef = G.catalog.systems[sysId];
-          const hasGround = ss.units.some((u) => {
-            const t = G.catalog.unitTypes[u.typeId];
-            return u.side === 'Empire' && t?.theater === 'ground';
-          });
-          legalTargets.push({
-            id: sysId, name: sysDef?.name ?? sysId,
-            note: hasGround ? undefined : 'needs ground unit',
-          });
-        }
-      }
-    }
-    if (roe) {
-      if (G.empireDeployTarget) {
-        const sysDef = G.catalog.systems[G.empireDeployTarget];
-        legalTargets.push({ id: G.empireDeployTarget, name: sysDef?.name ?? G.empireDeployTarget, note: 'Death Star site' });
-      } else {
-        for (const [sysId] of Object.entries(G.map.systems)) {
-          const sysDef = G.catalog.systems[sysId];
-          if (sysDef?.isRemote) legalTargets.push({ id: sysId, name: sysDef?.name ?? sysId, note: 'choose as Death Star site' });
-        }
-      }
-    }
-  } else {
-    legalTargets.push({ id: 'rebel-base-space', name: 'Rebel Base space', note: 'staging area (hidden)' });
-    // Rebel starting units: the base, plus ONE system of your choice — "any one
-    // Rebel or neutral system" (RAW). Remote systems are always neutral, so they
-    // qualify too (#371). Once you've placed in one such system, that becomes
-    // your only off-base target for the rest of setup.
-    if (G.rebelDeployTarget) {
-      const sysDef = G.catalog.systems[G.rebelDeployTarget];
-      legalTargets.push({ id: G.rebelDeployTarget, name: sysDef?.name ?? G.rebelDeployTarget, note: 'your chosen system' });
-    } else {
-      for (const [sysId, ss] of Object.entries(G.map.systems)) {
-        const sysDef = G.catalog.systems[sysId];
-        if (sysDef?.isCoruscant) continue;
-        if (ss.subjugated || ss.loyalty === 'imperial') continue;
-        legalTargets.push({ id: sysId, name: sysDef?.name ?? sysId, note: sysDef?.isRemote ? 'remote (neutral)' : undefined });
-      }
-    }
-  }
+  const legalTargets = selectedType ? setupTargets(G, side, selectedType) : [];
 
   return (
     <div style={{
@@ -11234,7 +11190,7 @@ function SetupPanel({ G, side, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset
               return (
                 <button
                   key={g.typeId}
-                  onClick={() => setSelectedType(g.typeId)}
+                  onClick={() => onSelectType(g.typeId)}
                   style={{
                     position: 'relative',
                     padding: 4,
@@ -11276,7 +11232,7 @@ function SetupPanel({ G, side, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset
         {/* Legal targets */}
         <div>
           <div style={{ fontSize: 12, color: '#aaa', marginBottom: 4 }}>
-            Step 2: click a destination
+            Step 2: click a highlighted system on the map, or pick it here
           </div>
           {!selectedType && (
             <div style={{ color: '#666', fontSize: 12, fontStyle: 'italic' }}>
@@ -11295,7 +11251,7 @@ function SetupPanel({ G, side, onDeploy, onAutoFill, onUndo, onUndoUnit, onReset
           )}
           {selectedType && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 4 }}>
-              {legalTargets.filter((t) => !requiredGroundWorlds || requiredGroundWorlds.includes(t.id)).map((t) => (
+              {legalTargets.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => onDeploy(side, selectedType, t.id)}
