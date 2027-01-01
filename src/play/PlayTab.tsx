@@ -30,6 +30,7 @@ import {
   LoadFailure,
   type LoadProgress, type LoadReport,
 } from './vmodArtCache';
+import { passWarning } from './passWarning';
 
 const LS_HUMAN_SIDE = 'rebellion-human-side';
 const LS_SIDE_PREF = 'rebellion-side-pref'; // 'Rebel' | 'Empire' | 'Random'
@@ -1766,20 +1767,12 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
 
   const onPass = () => {
     if (!G) return;
-    // Guard: passing ENDS your Command phase for the round — any missions you
-    // assigned but haven't revealed won't happen. A common mistake (esp. online)
-    // is to pass over your own mission reveals, which looks like "the opponent
-    // did everything". Warn if the passing side still has assigned missions.
-    const f = G.currentPlayer === 'Rebel' ? G.rebel : G.empire;
-    const pending = f.leadersOnMissions.length;
-    if (pending > 0) {
-      const ok = confirmAdvisory(
-        `You still have ${pending} assigned mission${pending === 1 ? '' : 's'} you haven't revealed.\n\n` +
-        `Passing ends your Command phase for this round — those missions will NOT be carried out ` +
-        `(their leaders just return at the end of the round). Pass anyway?`,
-      );
-      if (!ok) return;
-    }
+    // Guard: passing ENDS your Command phase for the round. A common mistake
+    // (esp. online) is to pass over your own mission reveals, which looks like
+    // "the opponent did everything", or to click Pass with a leader still free
+    // to activate (#950).
+    const warning = passWarning(G, G.currentPlayer, 'Pass anyway?');
+    if (warning && !confirmAdvisory(warning)) return;
     phases.pass(G, G.currentPlayer);
     persist();
     refresh();
@@ -2546,16 +2539,8 @@ export default function PlayTab({ online }: { online?: PlayTabOnlineMode } = {})
             style={autoPassQueued ? { borderColor: '#80dc78', color: '#80dc78' } : undefined}
             onClick={() => {
               if (autoPassQueued) { setAutoPassQueued(false); return; }
-              const f = humanSide === 'Rebel' ? G.rebel : G.empire;
-              const pending = f.leadersOnMissions.length;
-              if (pending > 0) {
-                const ok = confirmAdvisory(
-                  `You still have ${pending} assigned mission${pending === 1 ? '' : 's'} you haven't revealed.\n\n` +
-                  `Passing ends your Command phase for this round — those missions will NOT be carried out. ` +
-                  `Queue the pass anyway?`,
-                );
-                if (!ok) return;
-              }
+              const warning = passWarning(G, humanSide, 'Queue the pass anyway?');
+              if (warning && !confirmAdvisory(warning)) return;
               setAutoPassQueued(true);
             }}
           >
