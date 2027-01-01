@@ -6,6 +6,7 @@
 import type { DieColor, GameState, Theater, UnitInstance } from '../engine/types';
 import type { Side } from '../types';
 import { isLegalHitTarget } from '../engine/combat';
+import { combatHealth, realDamage } from '../engine/mechanics';
 
 type Combat = NonNullable<GameState['pendingCombat']>;
 const other = (s: Side): Side => (s === 'Rebel' ? 'Empire' : 'Rebel');
@@ -41,7 +42,7 @@ export function idleDice(
   if (!c.cinematicSpecialLock?.[`${side}:${theater}:${c.round}`]) {
     for (const u of here) {
       const color = G.catalog.unitTypes[u.typeId]?.health.color;
-      if (u.side === side && color) healable[color] += u.damage ?? 0;
+      if (u.side === side && color) healable[color] += realDamage(u);
     }
   }
   return dice.map((d) => {
@@ -94,11 +95,11 @@ export interface UnitOutcome {
 /** What one unit looks like after `delta` more damage (negative = healed). */
 export function unitOutcome(G: GameState, u: UnitInstance, delta: number): UnitOutcome {
   const t = G.catalog.unitTypes[u.typeId];
-  const health = t?.health.value ?? 1;
-  const damage = (u.damage ?? 0) + delta;
+  const health = combatHealth(G, u);
+  const damage = realDamage(u) + delta;
   return {
     name: t?.name ?? u.typeId, units: 1, health,
-    before: Math.max(0, health - (u.damage ?? 0)),
+    before: Math.max(0, health - realDamage(u)),
     after: Math.min(health, Math.max(0, health - damage)),
     destroyed: t?.health.color !== null && damage >= health,
     extra: Math.max(0, damage - health),

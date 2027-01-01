@@ -51,6 +51,11 @@ export type UnitInstance = {
   typeId: UnitTypeId;
   side: Side;
   damage: number; // mid-combat only; reset at end of combat
+  /** Health this unit is short of for the rest of the combat (Point-Blank
+   *  Assault, #951). Already counted in `damage`, so every "is it destroyed?"
+   *  check works unchanged, but it isn't damage and nothing can remove it: read
+   *  `M.realDamage` / `M.combatHealth` wherever damage is healed or shown. */
+  healthLoss?: number;
 };
 
 // ---------- Map ----------

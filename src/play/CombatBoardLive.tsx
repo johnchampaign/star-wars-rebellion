@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameState, Side, UnitInstance, Theater, DieResult, DieFace } from '../engine/types';
 import * as _combat from '../engine/combat';
+import { combatHealth, realDamage } from '../engine/mechanics';
 import { makeOnlineCombat } from '../online/onlineEngine';
 import type { RebellionAction } from '../adapter/rebellionAction';
 import { stepOnce as aiStepOnce } from './randomAI';
@@ -525,6 +526,14 @@ export function CombatBoardLive({ G, humanSide, onPersist, onReportProblem, onSh
       />
 
       <PlayedTactics G={G} lines={tacticLines(G, playedTactics)} round={c.round} />
+
+      {c.flags?.allUnitsMinusOneHealthApplied && (
+        <div style={{ margin: '6px 0', padding: '5px 10px', border: '1px solid #6b5a1e', borderRadius: 4,
+          color: '#ffd54a', fontSize: 12, lineHeight: 1.4 }}>
+          <b>Point-Blank Assault:</b> every unit in this system, on both sides, has 1 less health
+          until this combat ends (never below 1). It can't be healed back.
+        </div>
+      )}
 
       {shieldDraw && (
         <div style={{ marginTop: 6, fontSize: 12 }}>
@@ -1136,12 +1145,14 @@ function SidePanel({ G, side, units, leaderIds, align, damageAssign, isYou }: {
   const doomed: UnitInstance[] = [];
   for (const u of units) {
     const t = G.catalog.unitTypes[u.typeId];
-    const ownHp = t?.health.value ?? 1;
+    const ownHp = combatHealth(G, u);
     // The Death Star (health.color === null) is invulnerable — it can never be
     // "doomed." Its health.value is 0, which would otherwise trip `damage >=
     // ownHp` (0 >= 0) and wrongly show an untouched Death Star as destroyed (#306).
-    if (t?.health.color !== null && (u.damage ?? 0) >= ownHp) { doomed.push(u); continue; }
-    buckets[Math.min(u.damage ?? 0, lanes - 1)].push(u);
+    if (t?.health.color !== null && realDamage(u) >= ownHp) { doomed.push(u); continue; }
+    // Lowered health isn't damage: Point-Blank Assault used to slide a whole
+    // untouched fleet into the "1 dmg" lane (#951).
+    buckets[Math.min(realDamage(u), lanes - 1)].push(u);
   }
   const cols = lanes + (doomed.length ? 1 : 0);
 
@@ -1277,8 +1288,8 @@ function UnitIcon({ G, unit, legalTarget, assignedCount, onClick }: {
   // Rich combat tooltip: attack dice, hp, theater, tier, transport.
   const tooltip = (() => {
     if (!t) return name;
-    const hpMax = t.health.value ?? 1;
-    const hpNow = hpMax - (unit.damage ?? 0);
+    const hpMax = combatHealth(G, unit);
+    const hpNow = hpMax - realDamage(unit);
     const hpColor = t.health.color ?? '—';
     // Green is the RoE third die colour; omit the term entirely for base-game
     // units (attack.green === 0) so their tooltip is unchanged (#664).
@@ -1291,7 +1302,7 @@ function UnitIcon({ G, unit, legalTarget, assignedCount, onClick }: {
     return [
       name,
       `${t.theater} · ${tierLabel}`,
-      `HP ${hpNow}/${hpMax} (${hpColor})`,
+      `HP ${hpNow}/${hpMax} (${hpColor})${unit.healthLoss ? ` · ${unit.healthLoss} less this combat` : ''}`,
       attack,
       transport,
     ].filter(Boolean).join('\n');
@@ -1321,6 +1332,14 @@ function UnitIcon({ G, unit, legalTarget, assignedCount, onClick }: {
       ) : (
         abbr
       )}
+      {unit.healthLoss ? (
+        <div style={{
+          position: 'absolute', bottom: 0, left: 0, padding: '0 2px',
+          background: 'rgba(0,0,0,0.8)', color: '#ffd54a', fontSize: 8, fontWeight: 700, lineHeight: 1.2,
+        }}>
+          −{unit.healthLoss}HP
+        </div>
+      ) : null}
       {assignedCount && assignedCount > 0 ? (
         <div style={{
           position: 'absolute', top: -6, right: -6,
@@ -2366,7 +2385,7 @@ function StartOfCombatPanel({ G, choice, onPersist }: {
       ) : (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           {choice.playable.map((cid) => (
-            <label key={cid} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+            <label key={cid} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 12, maxWidth: 340 }}>
               <input
                 type="checkbox"
                 checked={picked.has(cid)}
@@ -2378,7 +2397,14 @@ function StartOfCombatPanel({ G, choice, onPersist }: {
                   });
                 }}
               />
-              <CardHover G={G} cardId={cid}>{cardName(cid)}</CardHover>
+              <span>
+                <CardHover G={G} cardId={cid}>{cardName(cid)}</CardHover>
+                {/* In words: a phone can't hover the name to see the card (#951). */}
+                <span style={{ display: 'block', color: '#bdb8a8', fontSize: 11, lineHeight: 1.35 }}>
+                  {G.catalog.actions[cid]?.rulesText}
+                  {cid === 'point-blank-assault' && <b style={{ color: '#ffd54a' }}> That includes your own units.</b>}
+                </span>
+              </span>
             </label>
           ))}
         </div>

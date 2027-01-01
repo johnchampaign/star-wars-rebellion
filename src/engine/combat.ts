@@ -1319,13 +1319,14 @@ function advanceAttackToTactics(G: GameState, c: CombatState): void {
     };
     if (budget.red + budget.black > 0) {
       const candidates = unitsOf(G, pa.side, c.systemId, pa.theater)
-        .filter((u) => u.damage > 0)
+        .filter((u) => M.realDamage(u) > 0)
         .map((u) => ({ u, color: G.catalog.unitTypes[u.typeId]?.health.color as 'red' | 'black' | undefined }))
         .filter((x) => x.color === 'red' || x.color === 'black')
-        .map((x) => ({ instanceId: x.u.instanceId, typeId: x.u.typeId, color: x.color as 'red' | 'black', damage: x.u.damage }));
+        .map((x) => ({ instanceId: x.u.instanceId, typeId: x.u.typeId, color: x.color as 'red' | 'black', damage: M.realDamage(x.u) }));
       if (candidates.length > 0) {
         const suggested = suggestHealAllocation(
-          candidates.map((x) => ({ ...x, health: G.catalog.unitTypes[x.typeId]?.health.value ?? 1 })),
+          candidates.map((x) => ({ ...x, health: M.combatHealth(G,
+            unitsOf(G, pa.side, c.systemId, pa.theater).find((u) => u.instanceId === x.instanceId) ?? x) })),
           budget,
         );
         pa.phase = 'awaitingCinematicHeal';
@@ -1628,7 +1629,10 @@ export function resolveCinematicHeal(
   for (const a of allocation) {
     if (a.amount <= 0) continue;
     const u = unitsOf(G, pa.side, c.systemId, pa.theater).find((x) => x.instanceId === a.instanceId);
-    if (u) { u.damage = Math.max(0, u.damage - a.amount); healed += a.amount; }
+    if (u) {
+      const take = Math.min(a.amount, M.realDamage(u));
+      u.damage -= take; healed += take;
+    }
   }
   if (healed > 0) {
     log(G, { kind: 'cinematic-remove-damage', side: pa.side, payload: {
@@ -1921,8 +1925,8 @@ function blockWindowOrApply(
     const typeId = u?.typeId ?? '';
     return {
       unitId, typeId, hits,
-      damage: u?.damage ?? 0,
-      health: G.catalog.unitTypes[typeId]?.health.value ?? 1,
+      damage: u ? M.realDamage(u) : 0,
+      health: u ? M.combatHealth(G, u) : 1,
     };
   });
   const incomingHits = assignments.filter((t) => t !== null).length;
@@ -2703,7 +2707,13 @@ function applyStartOfCombatActionCardEffect(G: GameState, c: CombatState, side: 
           // Expressing this as damage rather than editing health is deliberate:
           // the same FAQ says Crippling Blow and Baze's Loyalty read the
           // PRINTED health, so the catalog value must stay untouched.
-          if (max > 1) u.damage = Math.min(max, (u.damage ?? 0) + 1);
+          //
+          // `healthLoss` marks that point as lowered health: as plain damage, a
+          // special die or Energy Shield could take it off again (#951).
+          if (max > 1 && !u.healthLoss) {
+            u.damage = Math.min(max, (u.damage ?? 0) + 1);
+            u.healthLoss = 1;
+          }
         }
       }
       log(G, { kind: 'combat-action-card-effect', side, payload: { card: cardId, applied: 'all-units-minus-1-hp-min-1' } });
@@ -3847,7 +3857,7 @@ export function resolveRetreatDecision(
       const inst = c.systemId === 'rebel-base-space'
         ? G.map.rebelBaseSpace?.units.find((u) => u.instanceId === uid)
         : G.map.systems[c.systemId]?.units.find((u) => u.instanceId === uid);
-      if (inst) inst.damage = 0;
+      if (inst) M.clearCombatDamage(inst);
       M.moveUnit(G, uid, c.systemId, destSystemId);
     }
   });
@@ -4035,7 +4045,7 @@ function endCombat(G: GameState): void {
   const ss = c.systemId === 'rebel-base-space'
     ? G.map.rebelBaseSpace
     : G.map.systems[c.systemId];
-  if (ss) for (const u of ss.units) u.damage = 0;
+  if (ss) for (const u of ss.units) M.clearCombatDamage(u);
 
   // Finalise + queue the report for UI display.
   c.report.totalRounds = c.round;

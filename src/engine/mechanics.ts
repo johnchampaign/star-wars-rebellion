@@ -746,6 +746,23 @@ export function destroyUnit(G: GameState, unitInstanceId: UnitInstanceId, cause:
   }
 }
 
+/** Damage a unit has actually taken, and so could have removed. */
+export function realDamage(u: Pick<UnitInstance, 'damage' | 'healthLoss'>): number {
+  return Math.max(0, (u.damage ?? 0) - (u.healthLoss ?? 0));
+}
+
+/** A unit's health in this combat: printed, less what a card took off it. Cards
+ *  that count "health worth" of units read the printed value instead (FAQ). */
+export function combatHealth(G: GameState, u: Pick<UnitInstance, 'typeId' | 'healthLoss'>): number {
+  return (G.catalog.unitTypes[u.typeId]?.health.value ?? 1) - (u.healthLoss ?? 0);
+}
+
+/** Damage and lowered health both end with the combat (or with leaving it). */
+export function clearCombatDamage(u: UnitInstance): void {
+  u.damage = 0;
+  delete u.healthLoss;
+}
+
 /** Apply damage to a unit. If accumulated damage ≥ unit's health, the unit
  *  is staged for destruction at end of theater step (caller manages staging).
  *  Returns true if the unit's damage now equals or exceeds health. */

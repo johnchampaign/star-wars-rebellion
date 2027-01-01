@@ -250,7 +250,7 @@ function abilityValue(G: GameState, c: CombatState, side: Side, theater: Theater
     // Worth it only if our own units in this theatre actually carry damage.
     const repairable = unitsOf(G, side, c.systemId, theater)
       .filter((u) => u.typeId !== ab.exceptTypeId)
-      .reduce((s, u) => s + Math.min(u.damage, ab.amount), 0);
+      .reduce((s, u) => s + Math.min(M.realDamage(u), ab.amount), 0);
     return repairable > 0 ? Math.min(repairable, ab.amount) + 0.5 : 0;
   }
   if (ab.kind === 'capture') {
@@ -278,7 +278,7 @@ function abilityValue(G: GameState, c: CombatState, side: Side, theater: Theater
     const healable = (ss?.units ?? [])
       .filter((u) => u.side === side && u.typeId !== ab.structureTypeId
         && G.catalog.unitTypes[u.typeId]?.theater === 'ground')
-      .reduce((s, u) => s + u.damage, 0);
+      .reduce((s, u) => s + M.realDamage(u), 0);
     return healable > 0 ? Math.min(healable, ab.amount) + 0.5 : 0;
   }
   if (ab.kind === 'extraCard') {
@@ -296,7 +296,7 @@ function abilityValue(G: GameState, c: CombatState, side: Side, theater: Theater
   if (ab.kind === 'specialLock') {
     // Worth a little if the opponent has wounded units of this theatre that
     // they might otherwise heal with ★ dice.
-    const oppWounded = unitsOf(G, other(side), c.systemId, theater).some((u) => u.damage > 0);
+    const oppWounded = unitsOf(G, other(side), c.systemId, theater).some((u) => M.realDamage(u) > 0);
     return oppWounded ? 0.7 : 0.2;
   }
   if (ab.kind === 'confrontation') {
@@ -729,21 +729,20 @@ function resolveRemoveDamage(
   G: GameState, side: Side, sysId: string, theater: Theater, eff: RemoveDamageEffect,
 ): number {
   const own = unitsOf(G, side, sysId, theater)
-    .filter((u) => u.typeId !== eff.exceptTypeId && u.damage > 0)
+    .filter((u) => u.typeId !== eff.exceptTypeId && M.realDamage(u) > 0)
     .sort((a, b) => b.damage - a.damage);
   let budget = eff.amount, removed = 0;
   for (const u of own) {
     if (budget <= 0) break;
-    const take = Math.min(u.damage, budget);
+    const take = Math.min(M.realDamage(u), budget);
     u.damage -= take; budget -= take; removed += take;
   }
   return removed;
 }
 
 /** Is `u` currently at lethal damage (staged for end-of-theatre destruction)? */
-function isLethal(G: GameState, u: { typeId: string; damage: number }): boolean {
-  const h = G.catalog.unitTypes[u.typeId]?.health.value ?? 0;
-  return h > 0 && u.damage >= h;
+function isLethal(u: { damage: number; health: number }): boolean {
+  return u.health > 0 && u.damage >= u.health;
 }
 
 /** Build the suggested heal allocation: spend the budget saving lethally-damaged
@@ -751,7 +750,7 @@ function isLethal(G: GameState, u: { typeId: string; damage: number }): boolean 
  *  remainder onto the most-damaged survivors. This is both the AI's play and the
  *  human's pre-filled default. */
 function suggestHealAllocation(
-  G: GameState, units: { instanceId: string; typeId: string; damage: number }[], amount: number,
+  units: { instanceId: string; damage: number; health: number }[], amount: number,
 ): { instanceId: string; amount: number }[] {
   const out: { instanceId: string; amount: number }[] = [];
   let budget = amount;
@@ -762,8 +761,8 @@ function suggestHealAllocation(
   const remaining = new Map(units.map((u) => [u.instanceId, u.damage]));
   // 1) Save staged ships we can actually afford to save, cheapest first.
   const staged = units
-    .filter((u) => isLethal(G, u))
-    .map((u) => ({ id: u.instanceId, cost: u.damage - (G.catalog.unitTypes[u.typeId]?.health.value ?? 0) + 1 }))
+    .filter(isLethal)
+    .map((u) => ({ id: u.instanceId, cost: u.damage - u.health + 1 }))
     .sort((a, b) => a.cost - b.cost);
   for (const s of staged) {
     if (s.cost <= budget) { bump(s.id, s.cost); budget -= s.cost; remaining.set(s.id, (remaining.get(s.id) ?? 0) - s.cost); }
@@ -812,8 +811,8 @@ export function applyDeferredCinematicHeals(G: GameState, c: CombatState, theate
       continue;
     }
     const wounded = unitsOf(G, h.side, c.systemId, theater)
-      .filter((u) => u.typeId !== h.exceptTypeId && u.damage > 0)
-      .map((u) => ({ instanceId: u.instanceId, typeId: u.typeId, damage: u.damage }));
+      .filter((u) => u.typeId !== h.exceptTypeId && M.realDamage(u) > 0)
+      .map((u) => ({ instanceId: u.instanceId, typeId: u.typeId, damage: M.realDamage(u), health: M.combatHealth(G, u) }));
     const totalDamage = wounded.reduce((s, u) => s + u.damage, 0);
     // A prompt is only worth showing when the budget must be SPLIT between
     // ships. With a single wounded ship there is nothing to allocate — the only
@@ -839,8 +838,8 @@ export function applyDeferredCinematicHeals(G: GameState, c: CombatState, theate
     G.pendingChoice = {
       kind: 'CinematicDeferredHeal',
       side: h.side, theater, systemId: c.systemId, amount: h.amount,
-      candidates: wounded.map((u) => ({ ...u, staged: isLethal(G, u) })),
-      suggested: suggestHealAllocation(G, wounded, h.amount),
+      candidates: wounded.map(({ health, ...u }) => ({ ...u, staged: isLethal({ ...u, health }) })),
+      suggested: suggestHealAllocation(wounded, h.amount),
     };
     log(G, { kind: 'choice-request', side: h.side, payload: {
       kind: 'CinematicDeferredHeal', theater, amount: h.amount, wounded: wounded.length,
@@ -865,7 +864,7 @@ export function applyDeferredHealAllocation(
     if (spent >= budget) break;
     const u = units.find((x) => x.instanceId === a.instanceId);
     if (!u) continue;
-    const take = Math.max(0, Math.min(a.amount, u.damage, budget - spent));
+    const take = Math.max(0, Math.min(a.amount, M.realDamage(u), budget - spent));
     u.damage -= take; spent += take; removed += take;
   }
   if (idx >= 0) queue.splice(idx, 1);
@@ -913,10 +912,10 @@ export function applyCinematicSpecialHeal(
     // Most-damaged matching-colour own units in this theatre, closest-to-death
     // first (greatest benefit from saving them).
     const wounded = unitsOf(G, side, c.systemId, theater)
-      .filter((u) => u.damage > 0 && G.catalog.unitTypes[u.typeId]?.health.color === color)
+      .filter((u) => M.realDamage(u) > 0 && G.catalog.unitTypes[u.typeId]?.health.color === color)
       .sort((a, b) => b.damage - a.damage);
     for (const u of wounded) {
-      while (budget > 0 && u.damage > 0) { u.damage -= 1; budget -= 1; healed += 1; }
+      while (budget > 0 && M.realDamage(u) > 0) { u.damage -= 1; budget -= 1; healed += 1; }
       if (budget <= 0) break;
     }
   }
@@ -949,12 +948,12 @@ function resolveShieldAbsorb(
   if (!structure) return 0;
   const wounded = ss.units
     .filter((u) => u.side === side && u.instanceId !== structure.instanceId
-      && G.catalog.unitTypes[u.typeId]?.theater === 'ground' && u.damage > 0)
+      && G.catalog.unitTypes[u.typeId]?.theater === 'ground' && M.realDamage(u) > 0)
     .sort((a, b) => b.damage - a.damage);
   let budget = eff.amount, moved = 0;
   for (const u of wounded) {
     if (budget <= 0) break;
-    const take = Math.min(u.damage, budget);
+    const take = Math.min(M.realDamage(u), budget);
     u.damage -= take; budget -= take; moved += take;
   }
   if (moved > 0) {
